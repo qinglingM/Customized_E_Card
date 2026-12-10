@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#faf9f6" />
+    <title>Little Rituals — 把日子过成作品</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <button class="logo" data-action="navigate" data-page="home">
+          little rituals<i>.</i>
+        </button>
+        <nav class="nav" aria-label="主要导航">
+          <button data-action="navigate" data-page="home">发现模板</button>
+          <button data-action="choose-category" data-page="categories">
+            全部分类
+          </button>
+          <button data-action="navigate" data-page="favorites">我的收藏</button>
+          <button data-action="navigate" data-page="studio">我的创作</button>
+        </nav>
+        <div class="right">
+          <button
+            class="iconbtn"
+            aria-label="搜索"
+            data-action="search-focus"
+            data-page="categories"
+            id="head-search"
+          ></button>
+          <button
+            class="iconbtn"
+            aria-label="收藏"
+            data-action="navigate"
+            data-page="favorites"
+            id="head-heart"
+          ></button>
+          <button
+            class="iconbtn"
+            aria-label="我的创作"
+            data-action="navigate"
+            data-page="studio"
+            id="head-studio"
+          ></button>
+        </div>
+      </div>
+    </header>
+    <div id="app"></div>
+    <div id="overlay" class="hidden"></div>
+    <div id="toast" class="toast hidden" role="status"></div>
+  </body>
+</html>
