@@ -14,7 +14,6 @@ const exportNotice = {
 export function mountStudio(layout) {
   const studio = createStudio(createStorage());
   const app = document.querySelector('#app');
-  const overlay = document.querySelector('#overlay');
   const toast = document.querySelector('#toast');
   let page = 'home';
   let browsePage = 'home';
@@ -57,7 +56,7 @@ export function mountStudio(layout) {
     app.innerHTML = layout.page(view);
     layout.chrome(view);
     if (page === 'home' || page === 'categories') refreshGallery(view);
-    if (page === 'editor') refreshPreview();
+    if (page === 'editor' || page === 'checkout') refreshPreview();
   }
 
   function go(nextPage) {
@@ -77,16 +76,6 @@ export function mountStudio(layout) {
       filters = { ...blankFilters, category: category || 'all' };
     }
     go(nextPage);
-  }
-
-  function closeDialog() {
-    overlay.classList.add('hidden');
-    overlay.replaceChildren();
-  }
-
-  function showDialog(kind) {
-    overlay.classList.remove('hidden');
-    overlay.innerHTML = layout.dialog(kind, studio.editing.template);
   }
 
   function reportWrite(written) {
@@ -130,7 +119,6 @@ export function mountStudio(layout) {
     const artwork = studio.createExport(format);
     if (!artwork) return;
     if (format === 'print') {
-      closeDialog();
       window.print();
       return;
     }
@@ -216,23 +204,20 @@ export function mountStudio(layout) {
     },
     checkout: () => {
       reportWrite(studio.save());
-      showDialog(studio.canExport() ? 'export' : 'checkout');
+      go('checkout');
+      app.querySelector('#checkout-title').focus({ preventScroll: true });
     },
+    'checkout-back': () => go('editor'),
     unlock: () => {
       if (!reportWrite(studio.unlock())) return;
       render();
       notify('测试解锁成功');
-      showDialog('export');
+      app.querySelector('#checkout-panel-title').focus({ preventScroll: true });
     },
     export: (element) => void exportWork(element.dataset.format),
-    'close-dialog': closeDialog,
   };
 
   document.addEventListener('click', (event) => {
-    if (event.target === overlay) {
-      closeDialog();
-      return;
-    }
     const element = event.target.closest('[data-action]');
     if (element) actions[element.dataset.action]?.(element);
   });
@@ -268,10 +253,6 @@ export function mountStudio(layout) {
     ) {
       updateField(target);
     }
-  });
-
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeDialog();
   });
 
   window.addEventListener('storage', (event) => {

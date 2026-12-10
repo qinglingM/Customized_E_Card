@@ -31,9 +31,11 @@ function tile(template, { favorites, purchased }) {
 
 function footer() {
   return `<footer class="footer">
-    <span class="logo">little rituals<i>.</i></span>
-    <span>让平凡的日子也值得被纪念。</span>
-    <span>© ${new Date().getFullYear()} Little Rituals · 本地体验版</span>
+    <div class="footer-inner">
+      <span class="logo">little rituals<i>.</i></span>
+      <span>让平凡的日子也值得被纪念。</span>
+      <span>© ${new Date().getFullYear()} Little Rituals · 本地体验版</span>
+    </div>
   </footer>`;
 }
 
@@ -248,39 +250,59 @@ function editor({ editing: { template, data }, unlocked }) {
   </main>`;
 }
 
-function dialog(kind, template) {
-  return `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-    <button class="close" aria-label="关闭" data-action="close-dialog">×</button>
-    ${
-      kind === 'checkout'
-        ? `
-      <div class="eyebrow">A LITTLE GIFT TO YOURSELF</div>
-      <h2 id="dialog-title">Make it yours.</h2><p>${e(template.name)}</p><div class="price">${templatePrice}</div>
-      <p>解锁此模板 · 重复编辑 · 高清无水印导出</p><div class="notice">演示模式 · 解锁记录保存在当前浏览器。</div>
-      <button class="primary" data-action="unlock">模拟支付并解锁</button>
-      <button class="secondary" data-action="close-dialog">继续编辑</button>`
-        : `
-      <div class="eyebrow">MADE WITH LOVE</div>
-      <h2 id="dialog-title">你的作品，完成啦。</h2><p>将这一份小小的美好保存下来。</p>
-      <button class="primary" data-action="export" data-format="png">${icon('download')} 下载高清 PNG</button>
-      <button class="secondary" data-action="export" data-format="jpeg">下载高清 JPG</button>
-      <button class="secondary" data-action="export" data-format="svg">下载矢量 SVG</button>
-      <button class="secondary" data-action="export" data-format="print">打印 / 保存为 PDF（当前页）</button>
-      ${template.cat === 'calendar' ? '<button class="secondary" data-action="export" data-format="calendar">下载全年日历（HTML 打印版）</button>' : ''}
-    `
-    }
-  </section>`;
+function checkout({ editing: { template }, unlocked }) {
+  const calendar = template.cat === 'calendar';
+  return `<main class="checkout" aria-labelledby="checkout-title">
+    <div class="checkout-header">
+      <button class="checkout-back" data-action="checkout-back">${icon('back')} 继续编辑</button>
+      <h1 id="checkout-title" tabindex="-1">${unlocked ? '导出作品' : '确认作品'}</h1>
+    </div>
+    <div class="checkout-grid">
+      <figure class="checkout-preview">
+        <div class="checkout-stage ${template.cat === 'postcard' ? 'checkout-landscape' : ''}">
+          <div class="canvas" id="canvas"></div>
+        </div>
+        <figcaption class="checkout-caption">作品预览${calendar ? ' · <span id="monthLabel"></span>' : ''}</figcaption>
+      </figure>
+      <section class="checkout-panel" aria-labelledby="checkout-panel-title">
+        ${
+          unlocked
+            ? `<h2 id="checkout-panel-title" tabindex="-1">选择导出格式</h2>
+        <p class="checkout-template">${e(template.name)} · 已解锁</p>
+        <div class="checkout-actions">
+          <button class="primary" data-action="export" data-format="png">${icon('download')} 下载高清 PNG</button>
+          <button class="secondary" data-action="export" data-format="jpeg">下载高清 JPG</button>
+          <button class="secondary" data-action="export" data-format="svg">下载矢量 SVG</button>
+          <button class="secondary" data-action="export" data-format="print">打印 / 保存为 PDF（当前页）</button>
+          ${calendar ? '<button class="secondary" data-action="export" data-format="calendar">下载全年日历（HTML 打印版）</button>' : ''}
+        </div>`
+            : `<h2 id="checkout-panel-title" tabindex="-1">解锁模板</h2>
+        <div class="checkout-order">
+          <span class="checkout-template">${e(template.name)}</span>
+          <strong class="checkout-price">${templatePrice}</strong>
+        </div>
+        <p class="checkout-benefits">解锁后可重复编辑，导出高清无水印作品。</p>
+        <div class="checkout-actions">
+          <button class="primary" data-action="unlock">模拟支付并解锁</button>
+        </div>
+        <p class="checkout-note">演示模式 · 不会实际扣款</p>`
+        }
+      </section>
+    </div>
+  </main>`;
 }
 
 mountStudio({
   scrollAfterCategory: true,
   page(view) {
     if (view.page === 'editor') return editor(view);
+    if (view.page === 'checkout') return checkout(view);
     if (view.page === 'favorites') return favoritesPage(view);
     if (view.page === 'studio') return draftsPage(view);
     return storefront(view);
   },
   chrome({ page, favorites }) {
+    document.body.classList.toggle('checkout-view', page === 'checkout');
     document.querySelector('#head-heart').innerHTML =
       icon('heart') +
       (favorites.length ? `<span class="dot">${favorites.length}</span>` : '');
@@ -316,5 +338,4 @@ mountStudio({
       ? '测试已解锁 · 可导出'
       : '免费创作与预览 · ' + templatePrice + ' / 模板';
   },
-  dialog,
 });
