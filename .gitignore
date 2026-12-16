@@ -4,3 +4,10 @@ node_modules/
 *.pem
 coverage/
 test-results/
+assets/fonts/
+deploy/runtime/
+generated_images/
+__pycache__/
+.DS_Store
+.font-venv/
+.font-sync-cache/
