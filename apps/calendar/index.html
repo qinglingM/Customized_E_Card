@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Calendar Studio</title>
+    <link rel="stylesheet" href="../../packages/browser/calendar.css?v=cherry" />
+    <link rel="stylesheet" href="../../packages/browser/font-picker.css?v=cherry" />
+    <link rel="stylesheet" href="./styles.css?v=cherry" />
+    <link rel="stylesheet" href="./detail-cherry.css?v=cherry" />
+    <link rel="stylesheet" href="./editor-cherry.css?v=cherry" />
+    <script type="module" src="./main.mjs?v=cherry"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="logo" href="#store" aria-label="Calendar Studio 首页">
+        <img class="cherries" src="../../assets/studio/cherries.webp" alt="" width="318" height="267" />
+        <img class="wordmark" src="../../assets/studio/wordmark.webp" alt="Calendar Studio" width="720" height="117" />
+      </a>
+      <nav id="studio-nav" aria-label="主导航"></nav>
+      <div class="header-actions">
+        <a class="primary start" href="#calendar/basic">自由创作 <span aria-hidden="true">→</span></a>
+        <div id="account"></div>
+        <button id="menu-button" aria-controls="studio-nav" aria-expanded="false" aria-label="菜单">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21"/></svg>
+        </button>
+      </div>
+    </header>
+    <main id="root" aria-live="polite">正在打开日历…</main>
+    <dialog id="popup"></dialog>
+    <div role="status" id="notice" hidden></div>
+  </body>
+</html>
