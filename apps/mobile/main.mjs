@@ -1,16 +1,18 @@
-import { art } from '../../packages/core/art.mjs';
+import { art } from '../../packages/core/art.mjs?v=year2';
+import { featuredCalendarId } from '../../packages/core/calendar.mjs?v=year2';
 import {
   categories,
   escapeMarkup as e,
-  fonts,
   palettes,
   styles,
-  templateById,
+  studioTemplateById as templateById,
   templatePrice,
   textFields,
-} from '../../packages/core/catalog.mjs';
-import { icon } from '../../packages/browser/icons.mjs';
-import { mountStudio } from '../../packages/browser/studio-page.mjs';
+} from '../../packages/core/catalog.mjs?v=year2';
+import { icon } from '../../packages/browser/icons.mjs?v=year2';
+import { calendarPanel } from '../../packages/browser/calendar-panel.mjs?v=year2';
+import { fontPicker } from '../../packages/browser/font-picker.mjs?v=year2';
+import { mountStudio } from '../../packages/browser/studio-page.mjs?v=year2';
 
 const mobileIcons = {
   home: '<path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-6h6v6"/>',
@@ -58,7 +60,7 @@ function categoryCards({ page, filters }) {
     <button class="m-cat ${page === 'categories' && filters.category === category.id ? 'chosen' : ''}"
       data-action="choose-category" data-category="${category.id}">
       <div class="m-cat-art" style="background:${category.bg}">
-        ${art(templateById(category.id + '-' + (index % 5)), undefined, 'category-' + category.id)}
+        ${art(templateById(category.id === 'calendar' ? featuredCalendarId : category.id + '-' + (index % 5)), undefined, 'category-' + category.id)}
       </div>
       <span>${category.name}</span>
     </button>`,
@@ -103,7 +105,7 @@ function home(view) {
         <h2>Make it<br><em>beautifully</em><br>yours.</h2><p>每一份心意，都独一无二。</p>
         <button class="primary" data-action="scroll-catalog">探索模板 ${icon('arrow')}</button>
       </div>
-      <div class="m-hero-art">${['calendar-1', 'card-0', 'postcard-2']
+      <div class="m-hero-art">${[featuredCalendarId, 'card-0', 'wedding-2']
         .map(
           (id) => `
         <button aria-label="${e(templateById(id).name)}" data-action="open-editor" data-template="${id}">
@@ -158,7 +160,7 @@ function draftsPage(view) {
           return `<article class="draftrow">
         ${art(template, draft.data, 'draft-' + e(draft.id))}
         <div class="grow"><strong>${e(draft.data.name || template.name)}</strong>
-          <div class="muted">${e(template.name)} · ${view.purchased.includes(template.id) ? '测试已解锁' : '草稿'}</div>
+          <div class="muted">${e(template.name)} · ${view.purchased.includes(template.id) ? '已解锁' : '草稿'}</div>
         </div>
         <button class="secondary" data-action="open-editor" data-template="${template.id}"
           data-draft="${e(draft.id)}">继续编辑</button>
@@ -242,13 +244,7 @@ function editPanels(template, data) {
     </section>
     <section data-edit-group="style" ${editTab === 'style' ? '' : 'hidden'}>
       <div class="field">
-        <label for="editor-font">字体</label>
-        <select id="editor-font" data-field="font">${fonts
-          .map(
-            (font) => `
-          <option ${font === data.font ? 'selected' : ''}>${font}</option>`,
-          )
-          .join('')}</select>
+        ${fontPicker('font', data.font, 'Georgia')}
         ${range('文字大小', 'size', data, 80, 115)}
       </div>
       <label class="decor-setting"><input type="checkbox" ${data.decor ? 'checked' : ''} data-field="decor"> 显示装饰元素</label>
@@ -260,16 +256,17 @@ function accessLabel(unlocked) {
   return unlocked ? '导出作品' : '解锁 · ' + templatePrice;
 }
 
-function editor({ editing: { template, data }, unlocked }) {
-  return `<main class="studio">
+function editor({ editing: { template, data }, styleState, unlocked }) {
+  return `<main class="studio${template.calendar ? ' calendar-studio' : ''}">
     <div class="studio-top">
       <button class="m-edit-back" aria-label="返回" data-action="editor-back">${icon('back')}</button>
       <h2>${e(template.name)}</h2>
       <button class="m-edit-save" data-action="save-draft">保存草稿</button>
     </div>
     <div class="studio-grid">
-      <section class="workspace ${template.cat === 'postcard' ? 'postcard' : ''}">
+      <section class="workspace">
         <div class="canvas" id="canvas"></div>
+        <p class="font-warning" role="status" data-font-warning></p>
         ${
           template.cat === 'calendar'
             ? `<div class="pages">
@@ -279,14 +276,15 @@ function editor({ editing: { template, data }, unlocked }) {
         </div>`
             : ''
         }
-        <span class="tag" data-access-message>${unlocked ? '测试已解锁 · 可导出' : '免费创作与预览 · ' + templatePrice + ' / 模板'}</span>
+        ${template.annual ? '<button class="secondary" data-action="overview">查看全年 · 12 个月</button>' : ''}
+        <span class="tag" data-access-message>${unlocked ? '已解锁 · 可导出' : '免费创作与预览 · ' + templatePrice + ' / 模板'}</span>
         <div class="m-edit-tools">
           <button data-action="history" data-step="-1">↶ 撤销</button>
           <button data-action="history" data-step="1">↷ 重做</button>
           <button data-action="reset">重置</button>
         </div>
       </section>
-      ${editPanels(template, data)}
+      ${template.calendar ? `<div class="panel calendar-panel">${calendarPanel(template, data, editTab, styleState)}</div>` : editPanels(template, data)}
     </div>
     <div class="mobile-actions">
       <button class="secondary" data-action="save-draft">保存</button>
@@ -303,8 +301,9 @@ function checkout({ editing: { template }, unlocked }) {
       <h1 id="checkout-title" tabindex="-1">${unlocked ? '导出作品' : '确认作品'}</h1>
     </div>
     <figure class="checkout-preview">
-      <div class="checkout-stage ${template.cat === 'postcard' ? 'checkout-landscape' : ''}">
+      <div class="checkout-stage">
         <div class="canvas" id="canvas"></div>
+        <p class="font-warning" role="status" data-font-warning></p>
       </div>
       <figcaption class="checkout-caption">作品预览${calendar ? ' · <span id="monthLabel"></span>' : ''}</figcaption>
     </figure>
@@ -327,9 +326,9 @@ function checkout({ editing: { template }, unlocked }) {
       </div>
       <p class="checkout-benefits">解锁后可重复编辑，导出高清无水印作品。</p>
       <div class="checkout-actions">
-        <button class="primary" data-action="unlock">模拟支付并解锁</button>
+        <button class="primary" data-action="unlock">${calendar && !template.demo ? '购买模板' : '模拟支付并解锁'}</button>
       </div>
-      <p class="checkout-note">演示模式 · 不会实际扣款</p>`
+      <p class="checkout-note">${calendar && !template.demo ? '购买后可在订单中打开模板。' : '演示模式 · 不会实际扣款'}</p>`
       }
     </section>
   </main>`;
@@ -351,6 +350,7 @@ mountStudio({
       page === 'editor' || page === 'checkout',
     );
     document.body.classList.toggle('checkout-view', page === 'checkout');
+    if (document.querySelector('#root')) return;
     document.querySelector('#head-search').innerHTML = icon('search');
     document.querySelector('.bottomnav').innerHTML = navigation
       .map(
@@ -385,8 +385,8 @@ mountStudio({
         ),
       );
   },
-  openEditor() {
-    editTab = 'text';
+  openEditor(template) {
+    editTab = template.calendar ? 'photo' : 'text';
   },
   editTab(tab) {
     editTab = tab;
@@ -403,7 +403,7 @@ mountStudio({
     document.querySelector('[data-action="checkout"]').textContent =
       accessLabel(unlocked);
     document.querySelector('[data-access-message]').textContent = unlocked
-      ? '测试已解锁 · 可导出'
+      ? '已解锁 · 可导出'
       : '免费创作与预览 · ' + templatePrice + ' / 模板';
   },
 });
