@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 114 640">
+  <defs>
+    <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(36)">
+      <path d="M0 0V7" stroke="#f7f0bc" stroke-opacity=".36" stroke-width="1.4"/>
+    </pattern>
+    <g id="pear">
+      <path d="M3-55C21-55 29-39 31-20 34 2 56 13 55 37 54 65 33 81 4 82-25 83-56 67-55 42-54 14-34 5-28-16-22-37-17-54 3-55Z" fill="currentColor"/>
+      <path d="M-36 33C-47 58-19 73 4 71c20-1 31-12 34-25M-34 22l4-7M-21-9l3-10" fill="none" stroke="#f4e9b8" stroke-linecap="round" stroke-width="2.2" opacity=".72"/>
+      <path d="M2-55c-3-16 0-25 9-33m-6 15c10-13 25-15 35-9-9 9-19 14-35 9Z" fill="#244c36" stroke="#244c36" stroke-width="3"/>
+    </g>
+  </defs>
+  <path d="M1 0h113v640H0V518l3-15L0 409l3-44L0 273l3-81L0 90Z" fill="#c1ca77"/>
+  <path d="M0 0h114v640H0Z" fill="url(#hatch)"/>
+  <path d="M3 0v640" stroke="#344e35" stroke-width="3" stroke-dasharray="2 5" opacity=".66"/>
+  <use href="#pear" color="#557847" transform="translate(96 65) rotate(24) scale(1.12)"/>
+  <use href="#pear" color="#e8d98d" transform="translate(46 229) rotate(-22) scale(.79)"/>
+  <use href="#pear" color="#35694a" transform="translate(83 347) rotate(37) scale(1.04)"/>
+  <use href="#pear" color="#e4dea3" transform="translate(26 459) rotate(-30) scale(.69)"/>
+  <use href="#pear" color="#64894f" transform="translate(83 580) rotate(19) scale(1.1)"/>
+  <path d="M23 71l5 3m56 96 2 5m-61 192 5-2m61 70 6 2M16 573l7 3m64-89-2 5m-17-348 4-3" stroke="#f7f0bc" stroke-width="3" stroke-linecap="round"/>
+</svg>

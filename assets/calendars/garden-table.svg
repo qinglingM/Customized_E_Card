@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640">
+  <defs>
+    <pattern id="cloth" width="43" height="43" patternUnits="userSpaceOnUse" patternTransform="rotate(-28)">
+      <path d="M0 0h43v43H0Z" fill="#e4c698"/><path d="M0 0h11v43H0ZM0 0h43v8H0Z" fill="#b9634a" opacity=".4"/><path d="M14 0v43m-14-31h43" stroke="#f8dcaa" stroke-width="2"/>
+    </pattern>
+    <filter id="paint"><feTurbulence type="fractalNoise" baseFrequency=".12 .32" numOctaves="3" seed="8"/><feColorMatrix type="saturate" values="0"/></filter>
+    <g id="citrus">
+      <path d="M0-34C19-36 34-23 34-3S21 34 2 35-34 22-35 3-23-33 0-34Z" fill="#e6a53f"/>
+      <path d="M-1-29c17 0 30 11 29 28C27 16 17 28 0 29-15 30-30 16-30 0s14-29 29-29Z" fill="#ffe4a1"/>
+      <path d="M0-24C12-25 24-15 24-1c-2 14-10 25-23 25S-24 12-24 0-12-24 0-24Z" fill="currentColor"/>
+      <path d="M0 0-15-19M0 0l8-24M0 0l23-7M0 0l18 17M0 0l-2 24M0 0l-22 10" stroke="#ffe4a1" stroke-width="1.7"/>
+    </g>
+  </defs>
+  <path d="M0 0h360v640H0Z" fill="url(#cloth)"/>
+  <ellipse cx="326" cy="131" rx="111" ry="93" fill="#506958" transform="rotate(22 326 131)"/>
+  <ellipse cx="323" cy="125" rx="100" ry="84" fill="#eae2b1" transform="rotate(22 323 125)"/>
+  <ellipse cx="323" cy="125" rx="88" ry="74" fill="none" stroke="#788d6a" stroke-width="2" transform="rotate(22 323 125)"/>
+  <use href="#citrus" color="#e67647" transform="translate(287 92) rotate(15) scale(1.13)"/>
+  <use href="#citrus" color="#e7a543" transform="translate(333 137) rotate(-14)"/>
+  <path d="M305 80c12-27 41-38 57-29-10 19-37 30-57 29Zm11 39c25-8 39 4 43 23-20 0-34-5-43-23Z" fill="#375c42"/>
+  <path d="M-5 74c52 4 81 21 113 53M7 104c36 4 37 31 51 43m-22-60c4-21 26-36 47-31-8 17-25 31-47 31Zm32 22c14-21 36-26 56-17-14 17-36 24-56 17Zm17 10c0 15 10 33 26 38 5-17-6-31-26-38Z" fill="#3e654b" stroke="#3e654b" stroke-width="2.2"/>
+  <ellipse cx="38" cy="522" rx="82" ry="106" fill="#335b50" transform="rotate(-20 38 522)"/>
+  <ellipse cx="38" cy="524" rx="72" ry="96" fill="#f5dcaa" transform="rotate(-20 38 524)"/>
+  <path d="M-14 470q42 9 58 50c-27-6-48-24-58-50Zm46 72q37-6 63 23c-27 9-46-2-63-23Z" fill="#61764d"/>
+  <use href="#citrus" color="#ecb94e" transform="translate(21 525) rotate(-23) scale(1.1)"/>
+  <use href="#citrus" color="#e88a56" transform="translate(65 574) rotate(14) scale(.9)"/>
+  <path d="M262 622c-9-20 9-49 29-51 30-5 48 29 46 50-4 24-66 32-75 1Z" fill="#916449"/>
+  <path d="M268 614c-5-18 11-35 25-37 24-3 38 19 35 37-3 11-54 15-60 0Z" fill="#ba8254"/>
+  <path d="M282 598l6-5m11 16 4-3m8-10 3 5m-26 16-4-3m17-31 3 4" stroke="#f4c389" stroke-width="3" stroke-linecap="round"/>
+  <path d="M183 639c20-26 35-48 52-54m-36 32c-18-25-36-29-56-29 6 17 23 32 56 29Zm20-25c5-22 23-36 44-35-8 17-22 37-44 35Z" stroke="#45684b" stroke-width="2.5" fill="#45684b"/>
+  <rect width="360" height="640" filter="url(#paint)" opacity=".19" style="mix-blend-mode:multiply"/>
+</svg>
