@@ -1,0 +1,12 @@
+*
+!apps/
+!assets/
+!packages/
+!scripts/
+!package*.json
+!server.mjs
+!index.html
+**/*.sqlite*
+**/*.pem
+**/.env*
+**/__pycache__/

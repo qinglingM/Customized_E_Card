@@ -6,7 +6,9 @@
     <meta name="theme-color" content="#faf9f6" />
     <title>Little Rituals — 把日子过成作品</title>
     <link rel="stylesheet" href="./styles.css" />
-    <script type="module" src="./main.mjs"></script>
+    <link rel="stylesheet" href="../../packages/browser/calendar.css?v=2" />
+    <link rel="stylesheet" href="../../packages/browser/font-picker.css" />
+    <script type="module" src="../../packages/browser/redirect.mjs?v=year2"></script>
   </head>
   <body>
     <header>
@@ -23,6 +25,7 @@
           <button data-action="navigate" data-page="studio">我的创作</button>
         </nav>
         <div class="right">
+          <a href="../calendar/" style="color:#793b42;font-size:14px;text-decoration:none;white-space:nowrap;font-weight:600">日历商城</a>
           <button
             class="iconbtn"
             aria-label="搜索"

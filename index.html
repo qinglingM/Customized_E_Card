@@ -4,14 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Little Rituals</title>
-    <script>
-      const mobile = window.matchMedia('(max-width: 600px)').matches;
-      window.location.replace(mobile ? './apps/mobile/' : './apps/desktop/');
-    </script>
+    <script type="module" src="./packages/browser/landing.mjs"></script>
   </head>
   <body>
     <h1>Little Rituals</h1>
     <p>
+      <a href="./apps/calendar/">日历商城</a>
       <a href="./apps/mobile/">手机版</a> · <a href="./apps/desktop/">桌面版</a>
     </p>
   </body>

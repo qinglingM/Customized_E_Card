@@ -1,0 +1,13 @@
+node_modules/
+*.sqlite*
+.env*
+*.pem
+coverage/
+test-results/
+assets/fonts/
+deploy/runtime/
+generated_images/
+__pycache__/
+.DS_Store
+.font-venv/
+.font-sync-cache/

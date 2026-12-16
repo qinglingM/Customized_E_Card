@@ -1,4 +1,6 @@
-import { defaults, escapeMarkup, fonts, palettes } from './catalog.mjs';
+import { defaults, escapeMarkup, palettes } from './catalog.mjs?v=layout2';
+import { calendarArt } from './calendar-art.mjs?v=layout2';
+import { fontMarkup, systemFontStack } from './fonts.mjs?v=layout2';
 
 function txt(x, y, s, size, color, opts = '') {
   return `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" ${opts}>${escapeMarkup(s)}</text>`;
@@ -34,7 +36,7 @@ function flower(x, y, r, p, rot = 0) {
 function stars(x, y, s, c) {
   return `<path d="M${x} ${y - s}Q${x + 1} ${y - 1} ${x + s} ${y}Q${x + 1} ${y + 1} ${x} ${y + s}Q${x - 1} ${y + 1} ${x - s} ${y}Q${x - 1} ${y - 1} ${x} ${y - s}Z" fill="${c}"/>`;
 }
-function landscape(x, y, w, h, p, variant = 0) {
+export function landscape(x, y, w, h, p, variant = 0) {
   return `<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" fill="${p.light}"/><circle cx="${w * 0.73}" cy="${h * 0.27}" r="${h * 0.14}" fill="${variant === 2 ? '#f7eccb' : p.bg}"/><path d="M0 ${h * 0.65} L${w * 0.25} ${h * 0.29} ${w * 0.46} ${h * 0.64} ${w * 0.69} ${h * 0.36} ${w} ${h * 0.72} V${h}H0Z" fill="${p.accent}"/><path d="M0 ${h * 0.8}Q${w * 0.25} ${h * 0.52} ${w * 0.5} ${h * 0.78}T${w} ${h * 0.65}V${h}H0Z" fill="${p.dark}"/><path d="M0 ${h * 0.92}Q${w * 0.5} ${h * 0.72} ${w} ${h * 0.91}V${h}H0Z" fill="${p.ink}" opacity=".55"/></g>`;
 }
 
@@ -46,17 +48,16 @@ function photo(x, y, w, h, p, d, id, variant = 0) {
   return `<defs><clipPath id="clip-${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath></defs><g clip-path="url(#clip-${id})"><image href="${escapeMarkup(d.photo)}" x="${x - (w * (z - 1)) / 2 + dx}" y="${y - (h * (z - 1)) / 2 + dy}" width="${w * z}" height="${h * z}" preserveAspectRatio="xMidYMid slice"/></g>`;
 }
 
-function safeFont(d) {
-  return fonts.includes(d.font) ? d.font : 'Georgia';
-}
 export function art(t, d = defaults(t), renderId = t.id) {
+  if (t.calendar) return calendarArt(t, d, renderId);
   const p = palettes[d.palette] || palettes[t.palette],
     W = 360,
-    H = t.cat === 'postcard' ? 260 : 480,
-    F = safeFont(d),
-    mid = `text-anchor="middle" font-family="${F},serif"`,
+    H = 480,
+    F = systemFontStack(d.font, 'Georgia'),
+    customFont = fontMarkup(d.font),
+    mid = `text-anchor="middle" font-family="${F}" ${customFont}`,
     sans = 'font-family="Arial,sans-serif"',
-    center = `${sans} text-anchor="middle" letter-spacing="2"`,
+    center = `${sans} text-anchor="middle" letter-spacing="2" ${customFont}`,
     z = Number(d.size || 100) / 100,
     sz = (n) => n * z,
     decor = d.decor !== false;
@@ -204,93 +205,6 @@ export function art(t, d = defaults(t), renderId = t.id) {
       txt(180, 318, d.date, sz(13), p.ink, center) +
       lines(d.message, 180, 347, 32, sz(12), p.ink, mid, 3) +
       lines(d.sender, 180, 409, 28, sz(11), p.ink, mid, 2);
-  }
-  if (k === 'magazine') {
-    q +=
-      photo(14, 14, 332, 452, p, d, renderId, i) +
-      `<rect x="14" y="14" width="332" height="452" fill="${p.ink}" opacity=".12"/>` +
-      txt(
-        30,
-        40,
-        'LITTLE RITUALS  /  ISSUE ' + d.age,
-        9,
-        '#fffdf2',
-        sans + ' letter-spacing="1.5"',
-      ) +
-      txt(
-        180,
-        96,
-        d.title,
-        sz(Math.min(51, (300 / Math.max(1, d.title.length)) * 1.65)),
-        '#fffdf2',
-        mid + ' font-weight="bold" letter-spacing="-2"',
-      ) +
-      txt(
-        31,
-        140,
-        'THE ART OF BEING YOU',
-        9,
-        '#fffdf2',
-        sans + ' letter-spacing="1"',
-      ) +
-      `<rect x="25" y="343" width="310" height="105" fill="${p.bg}" opacity=".92"/>` +
-      txt(
-        180,
-        383,
-        d.name,
-        sz(Math.min(39, (280 / Math.max(1, d.name.length)) * 1.5)),
-        p.ink,
-        mid,
-      ) +
-      lines(d.message, 180, 404, 35, sz(12), p.ink, mid, 2) +
-      txt(180, 439, d.sender, 8, p.ink, center);
-    if (decor)
-      q += stars(305, 300, 20, '#fffdf2') + stars(280, 325, 9, '#fffdf2');
-  }
-  if (k === 'poster') {
-    q += txt(
-      180,
-      41,
-      d.title,
-      sz(Math.min(22, (310 / Math.max(1, d.title.length)) * 1.6)),
-      p.ink,
-      mid + ' font-style="italic"',
-    );
-    q +=
-      `<rect x="25" y="60" width="310" height="290" fill="#fffdf5"/>` +
-      photo(34, 69, 292, 247, p, d, renderId, i) +
-      txt(180, 338, d.date, 10, p.ink, center) +
-      txt(
-        180,
-        393,
-        d.name,
-        sz(Math.min(38, (310 / Math.max(1, d.name.length)) * 1.6)),
-        p.ink,
-        mid,
-      ) +
-      lines(d.message, 180, 417, 40, sz(12), p.ink, mid, 2) +
-      txt(180, 466, d.sender, 10, p.ink, center);
-    if (decor)
-      q += stars(37, 365, 12, p.accent) + stars(322, 365, 12, p.accent);
-  }
-  if (k === 'postcard') {
-    q +=
-      photo(12, 12, 336, 169, p, d, renderId, i) +
-      txt(
-        180,
-        74,
-        d.title,
-        sz(Math.min(31, (310 / Math.max(1, d.title.length)) * 1.7)),
-        '#fffdf4',
-        mid + ' font-style="italic"',
-      ) +
-      txt(180, 202, d.name, sz(15), p.ink, mid) +
-      lines(d.message, 180, 222, 53, sz(10), p.ink, mid, 2) +
-      txt(180, 252, d.sender, 9, p.ink, mid + ' font-style="italic"');
-    if (decor)
-      q +=
-        `<rect x="305" y="22" width="31" height="38" fill="${p.bg}" stroke="${p.ink}" stroke-dasharray="2 2"/>` +
-        stars(320, 41, 11, p.accent);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${escapeMarkup(t.name)}">${q}</svg>`;
 }

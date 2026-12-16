@@ -1,0 +1,16 @@
+calendarstudio.top {
+    encode zstd gzip
+    request_body {
+        max_size 13MB
+    }
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        X-Frame-Options SAMEORIGIN
+    }
+    reverse_proxy studio:8001 {
+        transport http {
+            response_header_timeout 130s
+        }
+    }
+}

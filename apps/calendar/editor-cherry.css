@@ -1,0 +1,257 @@
+/* The editor surrounds the artwork. Print and export retain the template's own styles. */
+@media screen {
+  main#root[data-page='calendar'] {
+    --sheet-height: clamp(385px, calc(100dvh - 375px), 660px);
+    --sheet-pad: clamp(18px, 1.9vw, 28px);
+    margin-top: 20px;
+  }
+
+  /* One row for the current month, with the series and year controls close by. */
+  .bar { justify-content: flex-start; gap: 16px }
+  .bar .tools { flex-wrap: nowrap; gap: 6px }
+  .editor-switch .back {
+    margin: 0;
+    padding: 6px 2px;
+    font-size: 20px;
+    font-weight: 600;
+  }
+  .editor-switch #series {
+    max-width: 215px;
+    min-height: 40px;
+    padding: 4px;
+    font-size: 17px;
+    font-weight: 650;
+    border: 0;
+    border-radius: 6px;
+    background: white;
+    cursor: pointer;
+    text-overflow: ellipsis;
+  }
+  .editor-month { border-left: 1px solid var(--line); padding-left: 12px; white-space: nowrap }
+  .editor-month b { font-size: 16px; font-variant-numeric: tabular-nums }
+  .bar [data-nav] { min-width: 32px; font: 23px/1 system-ui; padding: 7px 0 10px }
+  .bar .editor-actions { margin-left: auto; font-size: 14px }
+  .editor-actions > * { white-space: nowrap }
+  .editor-actions :is(.outline, .primary) { padding: 9px 16px }
+  .editor-actions .primary { min-width: 86px }
+  .bar button:not(.outline, .primary) { border-radius: 20px }
+  .bar button:not(.outline, .primary):hover { color: var(--accent); background: var(--blush) }
+  .year-tools { margin: 5px 0 12px; font-size: 13px }
+  .year-tools p { margin: 0 }
+  .year-tools button { padding: 6px 8px }
+  .year-tools .tools { gap: 6px; margin-left: auto }
+  .year-tools button:not(.outline):hover, #clear-local:hover { text-decoration: underline }
+  .editor-unlocked { color: var(--green) }
+
+  /* Show all twelve pages on desktop and centre the current one in the mobile strip. */
+  #year-strip {
+    grid-template-columns: repeat(12, minmax(64px, 1fr));
+    padding: 3px 1px;
+    gap: clamp(4px, 0.8vw, 13px);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  #year-strip button {
+    min-width: 0;
+    padding: 8px 2px 5px;
+    background: white;
+    border: 0;
+    border-radius: 12px;
+    gap: 4px;
+  }
+  #year-strip .mini { height: clamp(54px, 5.2vw, 76px) }
+  #year-strip button:focus-visible { outline-offset: -2px }
+  #year-strip button:hover { background: #f6f7f9 }
+  #year-strip small { color: var(--soft) }
+  #year-strip b { display: grid; place-items: center; width: 55px; height: 29px; font-weight: 500 }
+  #year-strip button[aria-pressed='true'] { color: var(--accent); background: var(--blush) }
+  #year-strip button[aria-pressed='true'] b {
+    background: var(--month-loop) center / 100% 100% no-repeat;
+    font-weight: 650;
+  }
+
+  .work {
+    grid-template-columns: minmax(270px, 1fr) minmax(315px, 1.85fr) minmax(245px, 1fr);
+    margin-top: 17px;
+    gap: clamp(14px, 1.6vw, 24px);
+  }
+  .work .stage {
+    padding: var(--sheet-pad);
+    min-height: calc(var(--sheet-height) + 2 * var(--sheet-pad));
+    background: var(--mint);
+    border-radius: 15px;
+  }
+  .work #canvas { width: 100%; min-width: 0 }
+  .work #canvas > svg {
+    width: min(100%, var(--sheet-height) * var(--calendar-ratio, 0.667));
+    height: auto;
+    margin: auto;
+    box-shadow: 0 6px 18px #22312921, 0 1px 4px #2231290e;
+  }
+  #fontstate:empty { display: none }
+  #fontstate:not(:empty) { padding-top: 10px }
+  .work .box {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: calc(var(--sheet-height) + 2 * var(--sheet-pad));
+    padding: clamp(15px, 1.65vw, 25px);
+    border-radius: 15px;
+    background: white;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #cdd3da transparent;
+  }
+  .work h2 { font: 650 clamp(19px, 1.55vw, 23px)/1.5 system-ui, 'PingFang SC', sans-serif }
+  .work .box > * { flex-shrink: 0 }
+  .work :is(input[type='range'], input[type='checkbox']) { accent-color: var(--accent) }
+
+  /* Only affect the panel controls, never the inline calendar artwork. */
+  .work #panel { padding-bottom: 23px }
+  .work #panel .calendar-tabs {
+    margin-top: 8px;
+    gap: 0;
+    padding: 0;
+    border-radius: 0;
+    background: white;
+    border-bottom: 1px solid var(--line);
+  }
+  .work #panel .calendar-tabs button { font-size: 14px; font-weight: 500; color: var(--soft) }
+  .work #panel .calendar-tabs button:is(:hover, [aria-pressed='true']) { color: var(--accent) }
+  .work #panel .calendar-tabs button[aria-pressed='true'] {
+    font-weight: 650;
+    background: var(--nav-wave) center bottom / 34px 6px no-repeat;
+    box-shadow: none;
+  }
+  .work :is(.calendar-field, .font-field) { color: var(--ink); font-weight: 500; font-size: 13px }
+  .work .calendar-field :is(input:not([type='range']), select), .work .font-trigger {
+    background: white;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .work .calendar-field :is(select, input[type='color']), .work .font-trigger { border-radius: 26px }
+  .work .calendar-field input[type='color'] { padding: 6px 10px }
+  .work .calendar-controls:has(.font-field) .calendar-columns { grid-template-columns: minmax(0, 1fr) 68px }
+  .work .calendar-panel-group form .calendar-columns { grid-template-columns: minmax(0, 1fr) }
+  .work .calendar-style-controls { gap: 12px; justify-items: stretch }
+  .work .calendar-style-controls button:disabled {
+    background: #f6f7f9;
+    border-color: var(--line);
+    color: var(--soft);
+    opacity: 1;
+  }
+  .work .calendar-style-note { color: var(--soft); font-size: 13px }
+  .work .calendar-date-list li, .work .calendar-style-preview img, .work .layout-anchors { background: var(--mint) }
+  .work .layout-anchors button { color: var(--green) }
+  .work .layout-anchors button:hover { background: white }
+  .work .layout-anchors button[aria-pressed='true'] { color: white; background: var(--accent) }
+  .work .layout-presets button:hover { border-color: var(--accent) }
+  .work .layout-presets button[aria-pressed='true'] {
+    color: var(--accent);
+    border-color: currentColor;
+    background: var(--blush);
+  }
+  #copy-style { margin-top: auto; width: 100% }
+  #clear-local { margin: 8px auto 0; font-size: 13px; color: var(--soft) }
+  #clear-local:hover, #add, .work .calendar-date-remove { color: var(--accent) }
+
+  .agenda .row { border-bottom: 1px solid var(--line); padding-bottom: 14px; gap: 5px }
+  #add { padding-inline: 0; font-size: 14px; font-weight: 550 }
+  #events { margin: 0 0 20px }
+  #events > p { margin: 24px 0 0; font-size: 14px }
+  #events .event {
+    grid-template-columns: 42px minmax(0, 1fr);
+    gap: 16px;
+    align-items: center;
+    margin: 0;
+    padding: 14px 5px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #events .event:hover { background: var(--blush) }
+  .event time { text-align: center; font-size: 25px; color: var(--accent); line-height: 1.4 }
+  .event small { display: block; font-size: 13px }
+  .event b + small { margin-top: 4px }
+  .agenda .check { gap: 7px }
+  .agenda .fine { line-height: 1.75 }
+  #saved { margin-top: auto; font-size: 14px; color: var(--soft); overflow-wrap: anywhere }
+  #saved[data-state='error'] { color: var(--accent) }
+  #saved[data-state='saved'] { color: var(--green) }
+  #saved[data-state='saved']::before {
+    content: '✓';
+    display: inline-grid;
+    place-items: center;
+    margin-right: 7px;
+    font-size: 12px;
+    width: 16px;
+    height: 16px;
+    background: var(--mint);
+    border: 1px solid currentColor;
+    border-radius: 50%;
+  }
+
+  /* Monthly controls use dialogs mounted alongside the main editor. */
+  .year-style input[type='radio'] { accent-color: var(--accent) }
+  .year-style label:has(:checked) { border-color: var(--accent); background: var(--blush) }
+  #popup .preview-year a { min-width: 0 }
+  #popup .preview-year svg { box-shadow: 0 2px 8px #1c253315 }
+  .font-dialog, .font-dialog :is(input, select, .font-toolbar, .font-row) {
+    background: white;
+    border-color: var(--line);
+    color: var(--ink);
+  }
+  .font-dialog .font-name-button:is(:hover, [aria-pressed='true']),
+  .font-dialog .font-dialog-head button:hover,
+  .font-dialog .font-variants:is(:hover, [open]) summary { background: var(--blush) }
+}
+
+@media screen and (max-width: 1090px) {
+  .bar { gap: 4px 16px }
+  .bar .editor-actions { margin-left: 0; width: 100% }
+  .editor-actions #see-year { margin-left: auto }
+  .editor-month { margin-left: auto; border: 0; padding-left: 0 }
+  .year-tools { margin: 4px 0 8px; gap: 2px }
+}
+
+@media screen and (max-width: 970px) {
+  .work { grid-template-columns: minmax(274px, 1fr) minmax(0, 1.35fr) }
+  .work .agenda { height: auto; max-height: none }
+  .work .agenda .fine { margin-bottom: 0 }
+  #saved:not(:empty) { margin-top: 15px }
+  #year-strip { grid-template-columns: repeat(12, minmax(53px, 1fr)); gap: 3px }
+  #year-strip b { width: 50px }
+}
+
+@media screen and (max-width: 730px) {
+  main#root[data-page='calendar'] {
+    --sheet-height: clamp(305px, 43dvh, 450px);
+    --sheet-pad: 16px;
+    margin-top: 10px;
+  }
+  .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 2px }
+  .bar .editor-switch { min-width: 0; gap: 2px }
+  .editor-switch #series { min-width: 0; font-size: 15px; padding-inline: 1px }
+  .bar .editor-month { gap: 0 }
+  .editor-month b { font-size: 14px }
+  .bar [data-nav] { min-width: 26px }
+  .bar #today { font-size: 13px; padding-inline: 4px }
+  .bar .editor-actions { grid-column: 1/-1; gap: 3px; font-size: 13px }
+  .editor-actions button { padding-inline: 6px }
+  .editor-actions :is(.outline, .primary) { font-size: 13px; min-width: 0; padding: 8px 9px }
+  .year-tools p { font-size: 12px }
+  .year-tools button { font-size: 12px; padding: 5px 1px }
+  .year-tools .tools { gap: 10px }
+  #year-strip { grid-template-columns: repeat(12, 64px); gap: 6px }
+  #year-strip .mini { height: 50px }
+  .work { grid-template-columns: minmax(0, 1fr); margin-top: 9px; gap: 14px }
+  .work .stage { min-height: 0 }
+  .work .stage:has(.layout-editing) { --sheet-height: 35dvh; background: var(--mint) }
+  .work .box { height: auto; overflow-y: visible }
+  .work .calendar-field :is(input, select) { font-size: 16px }
+}
+
+@media screen and (max-width: 384px) {
+  .bar .editor-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .editor-actions #see-year { margin-left: 0 }
+}

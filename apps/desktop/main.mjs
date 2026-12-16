@@ -1,16 +1,20 @@
-import { art } from '../../packages/core/art.mjs';
+import { art } from '../../packages/core/art.mjs?v=year2';
+import { featuredCalendarId } from '../../packages/core/calendar.mjs?v=year2';
 import {
   categories,
   escapeMarkup as e,
-  fonts,
   palettes,
   styles,
-  templateById,
+  studioTemplateById as templateById,
   templatePrice,
   textFields,
-} from '../../packages/core/catalog.mjs';
-import { icon } from '../../packages/browser/icons.mjs';
-import { mountStudio } from '../../packages/browser/studio-page.mjs';
+} from '../../packages/core/catalog.mjs?v=year2';
+import { icon } from '../../packages/browser/icons.mjs?v=year2';
+import { calendarPanel } from '../../packages/browser/calendar-panel.mjs?v=year2';
+import { fontPicker } from '../../packages/browser/font-picker.mjs?v=year2';
+import { mountStudio } from '../../packages/browser/studio-page.mjs?v=year2';
+
+let editTab = 'photo';
 
 function tile(template, { favorites, purchased }) {
   const selected = favorites.includes(template.id);
@@ -40,7 +44,7 @@ function footer() {
 }
 
 function storefront({ filters }) {
-  const heroIds = ['calendar-1', 'card-0', 'postcard-2', 'wedding-3'];
+  const heroIds = [featuredCalendarId, 'card-0', 'wedding-3'];
   return `<main class="main">
     <section class="hero">
       <div class="hero-copy">
@@ -52,7 +56,7 @@ function storefront({ filters }) {
       <div class="hero-art">${heroIds
         .map(
           (id, index) => `
-        <button class="hero-piece ${'abcd'[index]}" data-action="open-editor" data-template="${id}"
+        <button class="hero-piece ${'abc'[index]}" data-action="open-editor" data-template="${id}"
           aria-label="${e(templateById(id).name)}">${art(templateById(id), undefined, 'hero-' + id)}</button>`,
         )
         .join('')}
@@ -63,24 +67,6 @@ function storefront({ filters }) {
       <span>${icon('check')}<b>先创作，再购买</b> 自由编辑与预览</span>
       <span>${icon('heart')}<b>${templatePrice} / 模板</b> 一份小小的心意</span>
     </div>
-    <section class="section">
-      <div class="section-head"><div>
-        <div class="eyebrow">FIND YOUR LITTLE MOMENT</div>
-        <h2>For every occasion.</h2><p>为每个值得纪念的时刻，找到喜欢的方式。</p>
-      </div></div>
-      <div class="categories">${categories
-        .map(
-          (category, index) => `
-        <button class="cat" data-action="choose-category" data-category="${category.id}">
-          <div class="cat-cover" style="background:${category.bg}">
-            ${art(templateById(category.id + '-' + (index % 5)), undefined, 'category-' + category.id)}
-          </div>
-          <span>${category.name}</span>
-        </button>`,
-        )
-        .join('')}
-      </div>
-    </section>
     <section class="section" id="catalog">
       <div class="section-head"><div>
         <div class="eyebrow">THE TEMPLATE SHOP</div>
@@ -128,7 +114,7 @@ function draftsPage(view) {
           return `<div class="draftrow">
         ${art(template, draft.data, 'draft-' + e(draft.id))}
         <div class="grow"><strong>${e(draft.data.name || template.name)}</strong>
-          <div class="muted">${e(template.name)} · ${view.purchased.includes(template.id) ? '测试已解锁' : '草稿'}</div>
+          <div class="muted">${e(template.name)} · ${view.purchased.includes(template.id) ? '已解锁' : '草稿'}</div>
         </div>
         <button class="secondary" data-action="open-editor" data-template="${template.id}"
           data-draft="${e(draft.id)}">继续编辑</button>
@@ -168,8 +154,8 @@ function accessLabel(unlocked) {
   return unlocked ? '导出作品' : '解锁模板 · ' + templatePrice;
 }
 
-function editor({ editing: { template, data }, unlocked }) {
-  return `<main class="studio">
+function editor({ editing: { template, data }, styleState, unlocked }) {
+  return `<main class="studio${template.calendar ? ' calendar-studio' : ''}">
     <div class="studio-top">
       <button class="secondary" data-action="editor-back">${icon('back')} 返回</button>
       <h2>${e(template.name)}</h2>
@@ -179,8 +165,8 @@ function editor({ editing: { template, data }, unlocked }) {
       </div>
     </div>
     <div class="studio-grid">
-      <aside class="panel">
-        <h3>Make it yours.</h3><p>把这一份美好，变成属于你的作品。</p>
+      <aside class="panel${template.calendar ? ' calendar-panel' : ''}">
+        ${template.calendar ? calendarPanel(template, data, editTab, styleState) : `<h3>Make it yours.</h3><p>把这一份美好，变成属于你的作品。</p>
         ${textFields(template)
           .map((item) => field(item, data))
           .join('')}
@@ -211,26 +197,21 @@ function editor({ editing: { template, data }, unlocked }) {
             .join('')}
         </div></div>
         <div class="field">
-          <label for="editor-font">字体</label>
-          <select id="editor-font" data-field="font">${fonts
-            .map(
-              (font) => `
-            <option ${font === data.font ? 'selected' : ''}>${font}</option>`,
-            )
-            .join('')}</select>
+          ${fontPicker('font', data.font, 'Georgia')}
           ${range('文字大小', 'size', data, 80, 115)}
         </div>
-        <label class="decor-setting"><input type="checkbox" ${data.decor ? 'checked' : ''} data-field="decor"> 显示装饰元素</label>
+        <label class="decor-setting"><input type="checkbox" ${data.decor ? 'checked' : ''} data-field="decor"> 显示装饰元素</label>`}
         <div class="actions editor-tip">
           <button class="secondary" data-action="history" data-step="-1">撤销</button>
           <button class="secondary" data-action="history" data-step="1">重做</button>
           <button class="secondary" data-action="reset">重置</button>
         </div>
-        <div class="notice">照片和作品保存在当前浏览器中。付款为模拟操作。</div>
+        <div class="notice">照片和作品保存在当前浏览器中。${template.calendar ? '' : '付款为模拟操作。'}</div>
       </aside>
       <section class="workspace">
         <span class="preview-label">LIVE PREVIEW / 实时预览</span>
         <div class="canvas" id="canvas"></div>
+        <p class="font-warning" role="status" data-font-warning></p>
         ${
           template.cat === 'calendar'
             ? `<div class="pages">
@@ -240,7 +221,8 @@ function editor({ editing: { template, data }, unlocked }) {
         </div>`
             : ''
         }
-        <span class="tag" data-access-message>${unlocked ? '测试已解锁 · 可导出' : '免费创作与预览 · ' + templatePrice + ' / 模板'}</span>
+        ${template.annual ? '<button class="secondary" data-action="overview">查看全年 · 12 个月</button>' : ''}
+        <span class="tag" data-access-message>${unlocked ? '已解锁 · 可导出' : '免费创作与预览 · ' + templatePrice + ' / 模板'}</span>
       </section>
     </div>
     <div class="mobile-actions">
@@ -259,8 +241,9 @@ function checkout({ editing: { template }, unlocked }) {
     </div>
     <div class="checkout-grid">
       <figure class="checkout-preview">
-        <div class="checkout-stage ${template.cat === 'postcard' ? 'checkout-landscape' : ''}">
+        <div class="checkout-stage">
           <div class="canvas" id="canvas"></div>
+        <p class="font-warning" role="status" data-font-warning></p>
         </div>
         <figcaption class="checkout-caption">作品预览${calendar ? ' · <span id="monthLabel"></span>' : ''}</figcaption>
       </figure>
@@ -283,9 +266,9 @@ function checkout({ editing: { template }, unlocked }) {
         </div>
         <p class="checkout-benefits">解锁后可重复编辑，导出高清无水印作品。</p>
         <div class="checkout-actions">
-          <button class="primary" data-action="unlock">模拟支付并解锁</button>
+          <button class="primary" data-action="unlock">${calendar && !template.demo ? '购买模板' : '模拟支付并解锁'}</button>
         </div>
-        <p class="checkout-note">演示模式 · 不会实际扣款</p>`
+        <p class="checkout-note">${calendar && !template.demo ? '购买后可在订单中打开模板。' : '演示模式 · 不会实际扣款'}</p>`
         }
       </section>
     </div>
@@ -303,6 +286,7 @@ mountStudio({
   },
   chrome({ page, favorites }) {
     document.body.classList.toggle('checkout-view', page === 'checkout');
+    if (document.querySelector('#root')) return;
     document.querySelector('#head-heart').innerHTML =
       icon('heart') +
       (favorites.length ? `<span class="dot">${favorites.length}</span>` : '');
@@ -330,12 +314,18 @@ mountStudio({
       )
       .join('');
   },
+  openEditor() {
+    editTab = 'photo';
+  },
+  editTab(tab) {
+    editTab = tab;
+  },
   editorAccess({ unlocked }) {
     document
       .querySelectorAll('[data-action="checkout"]')
       .forEach((button) => (button.textContent = accessLabel(unlocked)));
     document.querySelector('[data-access-message]').textContent = unlocked
-      ? '测试已解锁 · 可导出'
+      ? '已解锁 · 可导出'
       : '免费创作与预览 · ' + templatePrice + ' / 模板';
   },
 });
