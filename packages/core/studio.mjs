@@ -1,14 +1,19 @@
-import { art } from './art.mjs';
-import { defaults, templateById } from './catalog.mjs';
+import { art } from './art.mjs?v=year2';
+import { calendarHighlights, monthData, validCalendarDate } from './calendar.mjs?v=year2';
+import { defaults, studioTemplateById as templateById, seasonalArt } from './catalog.mjs?v=year2';
 
 const historyLimit = 60;
 const photoData = /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 
-function validDraft(draft) {
+export function isPhotoData(value) {
+  return typeof value === 'string' && photoData.test(value);
+}
+
+function isStoredDraft(draft) {
   return (
     draft &&
     typeof draft.id === 'string' &&
-    templateById(draft.template) &&
+    typeof draft.template === 'string' &&
     draft.data &&
     typeof draft.data === 'object'
   );
@@ -16,15 +21,30 @@ function validDraft(draft) {
 
 function draftData(template, saved) {
   const data = { ...defaults(template), ...saved };
-  if (typeof data.photo !== 'string' || !photoData.test(data.photo))
-    data.photo = '';
+  if (!isPhotoData(data.photo)) data.photo = '';
+  if (template.calendar) {
+    data.highlights = calendarHighlights(data.highlights);
+    if (!data.photo || !isPhotoData(data.styledPhoto)) data.styledPhoto = '';
+    if (!data.styledPhoto || data.photoVariant !== 'styled') data.photoVariant = 'original';
+  }
   for (const key of ['title', 'name', 'message', 'age', 'sender']) {
     if (Object.hasOwn(data, key)) data[key] = String(data[key] ?? '');
   }
   return data;
 }
 
-export function createStudio(storage) {
+// Keep only the active page expanded for the existing editor controls.
+const shared = ['year','locale','weekStart','adjacentDates','highlights'];
+function pageFields(data) {
+  return Object.fromEntries(Object.entries(data).filter(([key]) => !shared.includes(key) && !['month','months'].includes(key)));
+}
+export function calendarPage(template,data,month) {
+  if (!template.annual) return {...data,month};
+  if (month === Number(data.month)) return data;
+  const common = Object.fromEntries(shared.map(key=>[key,data[key]]));
+  return draftData(template,{...common,...data.months[month],month,months:data.months});
+}
+export function createStudio(storage, resolveTemplate = templateById) {
   let editing = null;
   let past = [];
   let future = [];
@@ -35,7 +55,7 @@ export function createStudio(storage) {
       purchased: storage.load('purchased').filter(templateById),
       drafts: storage
         .load('drafts')
-        .filter(validDraft)
+        .filter((draft) => isStoredDraft(draft) && templateById(draft.template))
         .map((draft) => ({
           ...draft,
           data: draftData(templateById(draft.template), draft.data),
@@ -44,7 +64,7 @@ export function createStudio(storage) {
   }
 
   function open(templateId, draftId) {
-    const template = templateById(templateId);
+    const template = resolveTemplate(templateId);
     if (!template) return false;
 
     const draft =
@@ -53,7 +73,7 @@ export function createStudio(storage) {
         .load('drafts')
         .find(
           (candidate) =>
-            validDraft(candidate) &&
+            isStoredDraft(candidate) &&
             candidate.id === draftId &&
             candidate.template === template.id,
         );
@@ -75,10 +95,13 @@ export function createStudio(storage) {
     const draft = {
       id: editing.id,
       template: editing.template.id,
-      data: editing.data,
+      data: editing.template.annual
+        ? {...editing.data, months:editing.data.months.map((v,i)=>i===Number(editing.data.month)?{}:v)}
+        : editing.data,
+
       updated: Date.now(),
     };
-    const drafts = storage.load('drafts').filter(validDraft);
+    const drafts = storage.load('drafts').filter(isStoredDraft);
     const index = drafts.findIndex((item) => item.id === draft.id);
     if (index === -1) drafts.unshift(draft);
     else drafts[index] = draft;
@@ -94,8 +117,25 @@ export function createStudio(storage) {
   }
 
   function change(field, value) {
-    if (!editing || editing.data[field] === value) return null;
-    return record({ ...editing.data, [field]: value });
+    return changeFields({ [field]: value });
+  }
+
+  function changeFields(fields) {
+    if (!editing || Object.entries(fields).every(([field, value]) => editing.data[field] === value)) return null;
+    if (editing.template.annual && 'month' in fields) {
+      const data = editing.data;
+      const months = data.months.slice();
+      months[Number(data.month)] = pageFields(data);
+      return record({...calendarPage(editing.template,{...data,months},Number(fields.month)),...fields});
+    }
+    return record({ ...editing.data, ...fields });
+  }
+
+  function setCalendarHighlight(date, label) {
+    if (!editing?.template.calendar || !validCalendarDate(date)) return null;
+    const highlights = editing.data.highlights.filter((entry) => entry.date !== date);
+    if (label !== null) highlights.push({ date, label });
+    return change('highlights', calendarHighlights(highlights));
   }
 
   function historyStep(direction) {
@@ -116,20 +156,27 @@ export function createStudio(storage) {
   function createExport(format) {
     if (!editing || !canExport()) return null;
     const { template, data } = editing;
+    const calendar = template.calendar;
+    const useTemplateArt = calendar && (!data.photo || (calendar.artwork && data.photoPlacement !== 'background'));
+    const assets = template.annual ? [...new Set(seasonalArt)] : useTemplateArt ? [calendar.illustration.src] : [];
 
     if (format === 'calendar' && template.cat === 'calendar') {
       const pages = Array.from({ length: 12 }, (_, month) =>
-        art(template, { ...data, month }, `month-${month}`),
+        art(template, calendarPage(template,data,month), `month-${month}`),
       );
-      return { filename: `${template.id}-year.html`, pages };
+      const year = monthData(data).year;
+      return { filename: `${template.id}-${calendar ? year : 'year'}.html`, pages, assets };
     }
 
     if (!['svg', 'png', 'jpeg', 'print'].includes(format)) return null;
+    const { year, month } = calendar ? monthData(data) : {};
+    const dateSuffix = calendar ? `-${year}-${String(month + 1).padStart(2, '0')}` : '';
     return {
-      filename: `${template.id}.${format === 'jpeg' ? 'jpg' : format}`,
+      filename: `${template.id}${dateSuffix}.${format === 'jpeg' ? 'jpg' : format}`,
       svg: art(template, data, 'export'),
-      width: 1440,
-      height: template.cat === 'postcard' ? 1040 : 1920,
+      assets,
+      width: calendar ? calendar.width * calendar.exportScale : 1440,
+      height: calendar ? calendar.height * calendar.exportScale : 1920,
     };
   }
 
@@ -141,12 +188,20 @@ export function createStudio(storage) {
     open,
     save,
     change,
+    changeFields,
+    setCalendarHighlight,
     historyStep,
     canExport,
     createExport,
     reset: () => (editing ? record(defaults(editing.template)) : null),
     moveMonth: (direction) => {
       if (!editing || editing.template.cat !== 'calendar') return null;
+      if (editing.template.calendar) {
+        const {year,month}=monthData(editing.data);
+        const next=new Date(Date.UTC(year,month+direction,1));
+        if(next.getUTCFullYear()<1900||next.getUTCFullYear()>2100)return null;
+        return changeFields({year:next.getUTCFullYear(),month:next.getUTCMonth()});
+      }
       return change(
         'month',
         ((Number(editing.data.month) || 0) + direction + 12) % 12,

@@ -1,10 +1,10 @@
+import { featuredCalendarId, paperCalendar } from './calendar.mjs?v=year2';
+import { calendarDesigns } from './calendar-designs.mjs?v=year2';
+
 export const categories = [
   { id: 'card', name: '生日贺卡', bg: '#efdfda' },
   { id: 'calendar', name: '个性日历', bg: '#e3e6d9' },
   { id: 'wedding', name: '婚礼请柬', bg: '#ede8d9' },
-  { id: 'magazine', name: '主角杂志', bg: '#e7dce7' },
-  { id: 'poster', name: '纪念海报', bg: '#dfe6e7' },
-  { id: 'postcard', name: '明信片', bg: '#f1e4cf' },
 ];
 
 export const palettes = [
@@ -61,9 +61,11 @@ export const styles = [
   'Blue Hour',
   'Sunny Side',
   'Dream Journal',
+  paperCalendar.style.name,
+  ...new Set(calendarDesigns.map(({ style }) => style).filter(style => style !== paperCalendar.style.name)),
 ];
-export const fonts = ['Georgia', 'Arial', 'Courier New'];
-export const templatePrice = '¥9.90';
+export const singlePrice = 990;
+export const templatePrice = '¥' + (singlePrice / 100).toFixed(2);
 
 const names = {
   card: [
@@ -73,13 +75,6 @@ const names = {
     'Another Sweet Year',
     'Birthday in Bloom',
   ],
-  calendar: [
-    'A Year of Little Joys',
-    'Everyday in Bloom',
-    'Twelve Blue Days',
-    '365 Sunlit Days',
-    'Dear Future Me',
-  ],
   wedding: [
     'Together, Always',
     'Garden Ceremony',
@@ -87,42 +82,53 @@ const names = {
     'Love in the Sun',
     'A Lavender Promise',
   ],
-  magazine: [
-    'The Main Character',
-    'The Sunday Edit',
-    'After Hours',
-    'Golden Girl',
-    'Dream Issue',
-  ],
-  poster: [
-    'Our Little Story',
-    'Days Worth Keeping',
-    'Somewhere With You',
-    'Golden Memories',
-    'To the Moon',
-  ],
-  postcard: [
-    'With Love From',
-    'Slow Days',
-    'Wish You Were Here',
-    'A Sunny Hello',
-    'Letters to You',
-  ],
 };
 
-export const templates = categories.flatMap((category) =>
-  names[category.id].map((name, palette) => ({
-    id: `${category.id}-${palette}`,
-    cat: category.id,
-    categoryName: category.name,
-    name,
-    style: styles[palette],
-    palette,
-  })),
-);
+const botanicalTemplate = {
+  id: featuredCalendarId,
+  cat: 'calendar',
+  categoryName: '个性日历',
+  name: '冬青水彩',
+  style: paperCalendar.style.name,
+  palette: 0,
+  calendar: paperCalendar,
+};
+
+const annual = {
+  ...botanicalTemplate, id: 'calendar-seasons', name: '四季来信', annual: true,
+  style: '十二个月',
+};
+const extras = [annual,...['A Year of Little Joys','Everyday in Bloom','Twelve Blue Days','365 Sunlit Days','Dear Future Me'].map((name,palette)=>({
+  id:'calendar-'+palette, name, cat:'calendar', categoryName:'个性日历', palette, style:styles[palette], demo:true
+}))];
+annual.demo = true;
+export const templates = [
+  botanicalTemplate,
+  ...calendarDesigns,
+  ...categories.filter(({ id }) => names[id]).flatMap((category) =>
+    names[category.id].map((name, palette) => ({
+      id: `${category.id}-${palette}`,
+      cat: category.id,
+      categoryName: category.name,
+      name,
+      style: styles[palette],
+      palette,
+    })),
+  ),
+];
+
+export const studioExtras = extras;
+export const singles = templates.filter((t) => t.cat === 'calendar');
+export const singleProducts = singles.map(({ id, name }) => ({
+  id, name, kind: 'single', price: singlePrice, slots: [id], available: true,
+}));
 
 export function templateById(id) {
-  return templates.find((template) => template.id === id);
+  return templates.find(template=>template.id===id);
+}
+
+export function studioTemplateById(id) {
+  return [...templates,...extras].find((template) => template.id === id);
 }
 
 export function findTemplates({
@@ -177,27 +183,12 @@ const sampleText = {
     sender: 'The Garden House · 4:00 PM',
     age: '',
   },
-  magazine: {
-    name: 'SOPHIE',
-    title: 'THE GOOD LIFE',
-    message: 'A little more magic, a little more me.',
-    sender: 'THE SPECIAL EDITION',
-    age: '01',
-  },
-  poster: {
-    name: 'Us, always',
-    title: 'A moment to remember',
-    message: 'All the little things became the big things.',
-    sender: 'Our little universe',
-  },
-  postcard: {
-    name: 'Somewhere beautiful',
-    title: 'Wish you were here',
-    message: 'Thinking of you from a little corner of the world.',
-    sender: 'With love',
-  },
 };
 
+const wishes = ['把第一场雪藏进信里。','和喜欢的人分一块甜点。','在窗边等一朵花开。','把午后留给野餐。','去看海，去吹风。','给夏天写一张明信片。','沿着灯塔走到日落。','把生日过成一场派对。','收好夏末的最后一朵花。','给秋天泡一杯热茶。','围坐在灯下，慢慢吃饭。','谢谢这一年的每一次相遇。'];
+const motifs = ['winter-botanical.png','party-scrapbook.svg','plum-thread.svg','garden-table.svg','tidal-light.svg','amber-cup.svg','tidal-light.svg','party-scrapbook.svg','plum-thread.svg','amber-cup.svg','garden-table.svg','winter-botanical.png'];
+export const seasonalArt = motifs.map(file => new URL('../../assets/calendars/' + file, import.meta.url).href);
+const inks = ['694752','a34e49','ab5262','466847','30766e','97612e','335978','a54f36','884566','98502e','405947','94373e'];
 export function defaults(template) {
   return {
     palette: template.palette,
@@ -208,10 +199,13 @@ export function defaults(template) {
     year: new Date().getFullYear() + 1,
     month: 0,
     date: '2027-06-12',
-    font: fonts[0],
+    font: 'Georgia',
     size: 100,
     decor: true,
     ...sampleText[template.cat],
+    ...template.calendar?.defaults,
+    ...(template.annual ? {message:wishes[0], headingColor:'#'+inks[0], months:wishes.map((message,i)=>({message,headingColor:'#'+inks[i]}))} : {}),
+
   };
 }
 
@@ -223,13 +217,10 @@ export function textFields(template) {
     { key: 'name', label: isCalendar ? '专属名称' : '姓名 / 主角' },
   ];
 
-  if (category === 'card' || category === 'magazine') {
-    fields.push({
-      key: 'age',
-      label: category === 'card' ? '年龄（可留空）' : '期号',
-    });
+  if (category === 'card') {
+    fields.push({ key: 'age', label: '年龄（可留空）' });
   }
-  if (isCalendar || category === 'wedding' || category === 'poster') {
+  if (isCalendar || category === 'wedding') {
     fields.push({
       key: 'date',
       label: isCalendar ? '重要日期（可选）' : '纪念日期',
