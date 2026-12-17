@@ -1,3 +1,4 @@
+import { priceCatalog, formatMoney } from '../../packages/core/pricing.mjs';
 import {annuals,annualProducts,annualId,extendRights,selection,choiceId} from '../../packages/core/annual.mjs?v=layout2';
 import { templates, studioTemplateById as templateById, studioExtras } from '../../packages/core/catalog.mjs?v=layout2';
 import { createStudio } from '../../packages/core/studio.mjs?v=year3';
@@ -9,7 +10,7 @@ import { calendarArt } from '../../packages/core/calendar-art.mjs?v=layout2';
 import { compose, starters, pad } from '../../packages/core/series.mjs?v=layout2';
 import { mountCalendar } from './editor.mjs?v=cherry';
 import { createStorage } from '../../packages/browser/storage.mjs?v=year3';
-import { adminPage } from './admin.mjs?v=layout2';
+import { adminPage } from './admin.mjs?v=usd';
 
 // Original creative templates use the same month editor, but keep local demo unlocks.
 const demos=studioExtras.map(t=>{
@@ -163,8 +164,8 @@ async function openWorkspace() {
   root.innerHTML='<div id="app"></div><div id="toast" class="toast hidden" role="status"></div>';
   await import('../'+side+'/main.mjs?v=cherry');
 }
-const providers = { deferred: '订单已提交', local: '仅保存在本机', stripe: 'Stripe' };
-const money = (n) => '¥' + (n / 100).toFixed(2);
+const providers = { deferred: '订单已提交', local: '仅保存在本机', stripe: 'Stripe', paypal: 'PayPal' };
+const money = (n) => formatMoney(n, data.currency);
 const currentYear = new Date().getFullYear();
 let data,
   route,
@@ -227,7 +228,7 @@ function staticStore() {
     price: singlePrice, slots: [s.id], available: true,
   })));
   const rights = createStorage().load('purchased').filter((id) => singles.some((t) => t.id === id));
-  return { collections: [...annuals,...starters], products: [...annualProducts, ...months], rights:extendRights(rights), channels: [], offline: true };
+  return priceCatalog({ collections: [...annuals,...starters], products: [...annualProducts, ...months], rights:extendRights(rights), channels: [], offline: true }, 'USD');
 }
 function localOrders() {
   let records;
@@ -237,16 +238,16 @@ function localOrders() {
     return [];
   }
   if (!Array.isArray(records)) return [];
-  return records.filter(Boolean).flatMap(({ product: id, created, amount }) => {
+  return records.filter(Boolean).flatMap(({ product: id, created, amount, currency }) => {
     const p = product(id);
     if (!p || !Number.isFinite(created) || !Number.isInteger(amount)) return [];
-    return [{ id: 'local-' + p.id, product: p.id, name: p.name, slots: p.slots,
+    return [{ id: 'local-' + (currency === 'USD' ? 'USD-' : '') + p.id, currency: currency === 'USD' ? 'USD' : 'CNY', product: p.id, name: p.name, slots: p.slots,
       amount, created, status: 'pending', provider: 'local' }];
   });
 }
 function saveLocalOrder(p) {
-  const rows = localOrders().filter((o) => o.product !== p.id);
-  rows.unshift({ product: p.id, created: Date.now(), amount: p.price });
+  const rows = localOrders().filter((o) => o.product !== p.id || o.currency !== data.currency);
+  rows.unshift({ product: p.id, created: Date.now(), amount: p.price, currency: data.currency });
   localStorage.setItem(localKey, JSON.stringify(rows));
 }
 const editLink = (c, s) =>
@@ -287,7 +288,7 @@ function showStore(mine) {
   root.innerHTML = `${mast}
   <div class="filters"><div class="tools"><button type="button" id="all-designs" class="primary" title="清除筛选">全部</button><span class="result-count" role="status"></span></div><div class="tools"><input type="search" id="query" placeholder="搜索系列或风格" aria-label="搜索系列">
   <select id="sort" aria-label="排序">${mine?'':'<option value="featured">推荐排序</option>'}<option value="latest">最新发布</option><option value="low">价格从低到高</option><option value="high">价格从高到低</option></select>
-  <select id="price" aria-label="系列价格"><option>全部价格</option><option>50 元以内</option><option>50 至 100 元</option><option>100 元以上</option></select></div></div>
+  <select id="price" aria-label="系列价格"><option>全部价格</option>${data.currency === 'USD' ? '<option>US$10 以内</option><option>US$10 至 US$20</option><option>US$20 以上</option>' : '<option>50 元以内</option><option>50 至 100 元</option><option>100 元以上</option>'}</select></div></div>
   <section class="cards" id="results"></section><section id="bundles"></section>
   <footer>Calendar Studio <span>${data.sandbox ? '支付测试环境' : ''}</span></footer>`;
 
@@ -299,8 +300,9 @@ function showStore(mine) {
     const query = q.value.trim().toLowerCase();
     const results = list.filter((c) => {
       const amount = offer(c)?.price;
+      const low = data.currency === 'USD' ? 1000 : 5000;
       return (
-        [true, amount <= 5000, amount > 5000 && amount <= 10000, amount > 10000][price.selectedIndex] &&
+        [true, amount <= low, amount > low && amount <= low * 2, amount > low * 2][price.selectedIndex] &&
         (c.name + c.style + c.description).toLowerCase().includes(query)
       );
     });
@@ -378,7 +380,7 @@ function detail(c, month) {
     void render();
   });
   root.querySelector('#choose-months')?.addEventListener('click',()=>{
-    modal(`<h2>选择月份</h2><div class="pick-months">${c.slots.map(slot=>`<label><input type="checkbox" value="${slot.id}" ${owned(slot)||!product(slot.id)?'disabled':''}> ${slot.month} 月${owned(slot)?' · 已购':''}</label>`).join('')}</div><button class="primary" id="confirm-months" disabled>请选择月份</button>`);
+    modal(`<h2>选择月份</h2><div class="pick-months">${c.slots.map(slot=>`<label><input type="checkbox" value="${slot.id}" ${owned(slot)||!product(slot.id)?'disabled':''}> ${slot.month} 月${owned(slot)?' · 已购':''}</label>`).join('')}</div><button class="primary" id="confirm-months" disabled>请选择月份</button><div id="annual-offer"></div>`);
     const confirm=popup.querySelector('#confirm-months');
     popup.querySelector('.pick-months').onchange=()=>{
       const ids=[...popup.querySelectorAll('input:checked')].map(x=>x.value);
@@ -386,6 +388,10 @@ function detail(c, month) {
       confirm.disabled=!item;
       confirm.textContent=item?'解锁 '+ids.length+' 个月 · '+money(item.price):'请选择月份';
       confirm.onclick=()=>requestPurchase(item);
+      popup.querySelector('#annual-offer').innerHTML = item && p && item.price > p.price
+        ? '<p class="fine">解锁全年还可节省 ' + money(item.price - p.price) + '。</p>' +
+          buyButton(p, count(c) ? '补齐全年' : '解锁全年', 'outline')
+        : '';
     };
   });
   root
@@ -425,6 +431,11 @@ function requestPurchase(p) {
   if (!p) return notify('请刷新页面查看最新商品');
   if (p.slots.every((id) => data.rights.includes(id))) return notify('已解锁，可直接编辑和导出');
   const overlap = p.slots.filter((id) => data.rights.includes(id)).length;
+  if (data.channels.includes('paypal')) {
+    if (!data.user) return login(false, p.id);
+    location.assign('./pay.html?' + new URLSearchParams({ product: p.id, amount: p.price }));
+    return;
+  }
   const stripe = data.channels.includes('stripe');
   const label = stripe ? (data.sandbox ? '前往 Stripe 测试支付' : '前往 Stripe 支付') :
     data.offline ? '保存待付款订单' : '提交待付款订单';
@@ -433,7 +444,7 @@ function requestPurchase(p) {
     : data.offline ? '仅保存在此浏览器，未提交到商家，也不会扣款。'
       : '在线支付暂未开放。提交后不会扣款，开通后可在订单页继续支付。' +
         (data.temporary ? ' 当前服务重启后会清空订单。' : '');
-  modal(`<h2>${e(p.name)}</h2><h1>${money(p.price)} <small>CNY</small></h1>
+  modal(`<h2>${e(p.name)}</h2><h1>${money(p.price)}${data.currency === 'USD' ? '' : ' <small>CNY</small>'}</h1>
     <p>含 ${p.slots.length} 个月份的个人使用权，一次购买，跨年可用。</p>
     ${overlap ? '<p>其中 ' + overlap + ' 个月已拥有，本次按商品全价购买，不抵扣已有月份。</p>' : ''}
     <div class="stack"><button class="primary" data-provider="${stripe ? 'stripe' : 'deferred'}">${label}</button>
@@ -451,10 +462,10 @@ function requestPurchase(p) {
       }
       btn.textContent = stripe ? '正在打开 Stripe…' : '正在提交…';
       const result = await api('checkout', {
-        product: p.id, provider: btn.dataset.provider, amount: p.price, confirmOverlap: Boolean(overlap),
+        product: p.id, provider: btn.dataset.provider, amount: p.price, currency: data.currency, confirmOverlap: Boolean(overlap),
       });
       try {
-        localStorage.setItem(localKey, JSON.stringify(localOrders().filter((o) => o.product !== p.id)));
+        localStorage.setItem(localKey, JSON.stringify(localOrders().filter((o) => o.product !== p.id || o.currency !== data.currency)));
       } catch {
         // The server order remains available even if a local draft cannot be cleared.
       }
@@ -489,8 +500,8 @@ function orderRows(rows, admin = false) {
   return (
     rows
       .map(
-        (o) => `<div class="order"><div><b>${e(o.name)}　${money(o.amount)}</b>
-    <p>${admin ? e(o.handle) + ' · ' : ''}${providers[o.provider]} · ${new Date(o.created).toLocaleString()} · <span class="order-state" data-state="${e(o.status)}">${states[o.status]}</span> ${o.refunded ? '已退 ' + money(o.refunded) : ''}</p>
+        (o) => `<div class="order"><div><b>${e(o.name)}　${formatMoney(o.amount, o.currency)}</b>
+    <p>${admin ? e(o.handle) + ' · ' : ''}${providers[o.provider]} · ${new Date(o.created).toLocaleString()} · <span class="order-state" data-state="${e(o.status)}">${states[o.status]}</span> ${o.refunded ? '已退 ' + formatMoney(o.refunded, o.currency) : ''}</p>
     <small>${e(o.id)}</small>${singles.some((t) => t.id === o.product)
       ? ' <a href="' + e(editURL(o.product,null,'orders')) + '">编辑模板 →</a>'
       : `<details><summary>授权明细</summary>${o.slots
@@ -502,7 +513,8 @@ function orderRows(rows, admin = false) {
         '、',
       )}<p>${o.paid ? '支付时间 ' + new Date(o.paid).toLocaleString() : ''}</p></details>`}</div><div class="tools">
     ${o.status === 'pending' && !admin && ['local','deferred'].includes(o.provider)
-      ? (o.provider === 'local' && !data.offline ? '<button data-buy="' + o.product + '">提交到账号</button>'
+      ? (o.currency !== data.currency ? '<small>旧币种订单，请按当前价格重新选购</small>'
+         : o.provider === 'local' && !data.offline ? '<button data-buy="' + o.product + '">提交到账号</button>'
          : data.channels.length ? '<button data-buy="' + o.product + '">继续支付</button>' : '') +
         '<button class="outline" data-cancel="' + o.id + '">取消订单</button>'
       : o.status === 'pending' && !admin && data.channels.includes(o.provider) ? '<button data-resume="' + o.id + '">继续支付</button>' : ''}
@@ -638,15 +650,17 @@ async function render() {
       if (generation !== seq) return;
       // A redirect is only a prompt to recheck this account's order, never proof of payment.
       if (checkoutReturn && !data.offline) {
-        const { cancelled, order } = checkoutReturn;
+        const { cancelled, order, provider, token } = checkoutReturn;
         checkoutReturn = null;
-        const current = orders.find(o => o.id === order && o.provider === 'stripe');
+        const current = orders.find(o => o.id === order && o.provider === provider);
         if (cancelled) notify('已返回订单页，未支付的订单可以继续支付');
         else if (current?.status === 'paid') notify('支付成功，日历已解锁');
-        else if (current?.status === 'pending' && data.channels.includes('stripe')) {
-          root.textContent = '正在向 Stripe 核对支付结果…';
+        else if (current?.status === 'pending' && data.channels.includes(provider)) {
+          root.textContent = '正在向 ' + providers[provider] + ' 核对支付结果…';
           try {
-            await api('refresh', { id: current.id });
+            if (provider === 'paypal' && token)
+              await api('paypal-capture', { id: current.id, checkout: token });
+            else await api('refresh', { id: current.id });
             if (generation === seq) return render();
             return;
           } catch {
@@ -656,7 +670,7 @@ async function render() {
         }
       }
       const drafts = localOrders().filter((o) => !data.rights.includes(o.product) &&
-        !orders.some((row) => row.product === o.product && row.status === 'pending'));
+        !orders.some((row) => row.product === o.product && row.currency === o.currency && row.status === 'pending'));
       if (generation !== seq) return;
       root.innerHTML =
         '<div class="row"><h1>我的订单</h1><a href="#mine">我的日历 →</a></div>' + orderRows([...orders, ...drafts]);
@@ -739,7 +753,15 @@ document.addEventListener('click', async (ev) => {
     if (x.resume) {
       b.disabled = true;
       try {
-        const result = await api('checkout', { order: x.resume });
+        if (data.channels.includes('paypal')) {
+          const row = (await api('orders', {})).orders.find(o => o.id === x.resume);
+          if (!row || row.status !== 'pending' || row.provider !== 'paypal') return render();
+          if (b.isConnected) location.assign('./pay.html?' + new URLSearchParams({
+            product: row.product, amount: row.amount,
+          }));
+          return;
+        }
+        const result = await api('checkout', { order: x.resume, currency: data.currency });
         if (b.isConnected) goToStripe(result);
       } finally {
         b.disabled = false;
@@ -772,8 +794,9 @@ window.addEventListener('pageshow', (ev) => {
 });
 let checkoutReturn;
 const returnParams = new URLSearchParams(location.search);
-if (['stripe', 'cancel'].includes(returnParams.get('return'))) {
-  checkoutReturn = { cancelled: returnParams.get('return') === 'cancel', order: returnParams.get('order') };
+if (['stripe', 'paypal', 'cancel'].includes(returnParams.get('return'))) {
+  checkoutReturn = { provider: returnParams.get('return'), token: returnParams.get('token'),
+    cancelled: returnParams.get('return') === 'cancel', order: returnParams.get('order') };
   history.replaceState(null, '', './#orders');
 }
 render();

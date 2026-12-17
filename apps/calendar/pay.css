@@ -1,0 +1,22 @@
+* { box-sizing: border-box }
+body { margin:0; background:white; color:#292429; font:16px/1.65 system-ui,"PingFang SC",sans-serif }
+header,.brand,.line { display:flex; align-items:center; gap:12px; justify-content:space-between }
+header { padding:22px max(5vw,18px); border-bottom:1px solid #ece8ea; font-size:14px }
+a { text-decoration:none; color:#425f4e; font-weight:550 }
+a:hover { color:#b62032 }
+main { width:min(92%,490px); margin:clamp(30px,7vh,84px) auto }
+h1 { margin:22px 0 18px; font-size:30px }
+section { padding:clamp(18px,5vw,32px); border:1px solid #e9e5e7; border-radius:20px }
+p { color:#64666d; font-size:14px; margin:10px 0 0 }
+.line { align-items:baseline }
+.line strong:last-child { white-space:nowrap }
+.total { border-top:1px solid #ece8ea; margin:24px 0; padding-top:18px }
+#amount { font-size:26px; font-variant-numeric:tabular-nums }
+#options { display:grid; gap:12px; margin-bottom:22px }
+#google { height:48px; width:100% }
+#wallet { border:0; border-radius:100px; height:48px; width:100%; color:#fff; background:#b62032; font:inherit; font-weight:650; cursor:pointer }
+#wallet:hover { background:#971625 }
+#wallet:disabled { opacity:.65; cursor:progress }
+#test { color:#425f4e; margin:0 0 16px; font-weight:bold }
+#error { color:#a31836 }
+.orders { display:inline-block; margin-top:15px }

@@ -37,7 +37,8 @@ function priceForm(p) {
   <label class="check"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}>启用</label><button class="outline">保存价格</button></form>`;
 }
 export async function adminPage({ root, data, api, id, month, render, notify, orderRows, isCurrent }) {
-  const { orders } = await api('admin', { action: 'overview' });
+  const { orders, products } = await api('admin', { action: 'overview' });
+  if (products) data = { ...data, products };
   if (!isCurrent()) return;
   const c = data.collections.find((x) => x.id === id) || data.collections[0];
   const s = c.slots[month - 1] || c.slots[0];
@@ -82,7 +83,9 @@ export async function adminPage({ root, data, api, id, month, render, notify, or
     .join('')}
   <label class="check"><input type="checkbox" name="approved" ${s.approved ? 'checked' : ''}>确认商用授权、无固定日期、同系列风格和排版合格</label>
   <button class="primary">保存本月</button></fieldset></form></div></section>
-  <details class="box"><summary>商品与价格</summary>${[c.id, ...c.slots.map((x) => x.id)].map((id) => priceForm(item(id))).join('')}
+  <details class="box"><summary>商品与价格</summary>
+  ${data.currency === 'USD' ? '<p>美元商城按单月 US$2.99、全年 US$19.99 销售。下方人民币价格独立保存，启用开关对两种币种均生效。</p>' : ''}
+  ${[c.id, ...c.slots.map((x) => x.id)].map((id) => priceForm(item(id))).join('')}
   ${data.products
     .filter((p) => p.kind === 'bundle')
     .map(priceForm)

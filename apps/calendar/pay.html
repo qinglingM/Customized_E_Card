@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>确认订单 · Calendar Studio</title>
+  <link rel="stylesheet" href="./pay.css">
+  <script type="module" nonce="__PAY_NONCE__" src="./pay.mjs"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./#store"><img src="../../assets/studio/cherries.webp" alt="" width="44"><img src="../../assets/studio/wordmark.webp" alt="Calendar Studio" width="144"></a>
+    <a href="./#orders">我的订单</a>
+  </header>
+  <main>
+    <a id="back" href="./#store">← 返回日历商城</a>
+    <h1>确认订单</h1>
+    <p id="message" role="status">正在核对商品和价格…</p>
+    <section id="summary" hidden>
+      <p id="test" hidden>PayPal 测试环境，不会实际扣款</p>
+      <div class="line"><strong id="name"></strong><strong id="price"></strong></div>
+      <p id="license"></p>
+      <div class="line total">应付总额 <strong id="amount"></strong></div>
+      <div id="options">
+        <button id="wallet" type="button">使用 PayPal 支付</button>
+        <div id="card" hidden></div>
+        <div id="google" hidden></div>
+      </div>
+      <p>可用的信用卡、借记卡和钱包由支付平台根据账户和设备确定。支付完成后可在「我的日历」查看已解锁的月份。</p>
+    </section>
+    <p id="error" role="alert"></p>
+    <a class="orders" href="./#orders">查看订单 →</a>
+  </main>
+</body>
+</html>
