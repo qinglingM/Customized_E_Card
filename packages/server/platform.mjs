@@ -5,6 +5,8 @@ import { isPhotoData } from '../core/studio.mjs';
 import { orders } from './orders.mjs';
 import { accounts } from './accounts.mjs';
 import { paymentChannels } from './payments.mjs';
+import { priceCatalog } from '../core/pricing.mjs';
+import { selection } from '../core/annual.mjs';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -65,7 +67,7 @@ function admin(store, order, b, user) {
   if(c?.id.startsWith('year-')) check(b.action==='price' || b.action==='overview','内置系列使用原始模板排版');
   switch (b.action) {
     case 'overview':
-      return { orders: order.list(user.id, true) };
+      return { orders: order.list(user.id, true), products: store.catalog(user).products };
     case 'create':
       return transaction(() => store.create({ ...b, id: key() }));
     case 'bundle':
@@ -168,7 +170,9 @@ export function platform({ env = process.env, path, channels, origin, styleEnabl
   const { one, run, all } = store;
   const auth = accounts(store, Boolean(origin));
   const providers = channels ?? paymentChannels(env, origin);
-  const order = orders(store, providers);
+  const currency = env.PAYMENT_PROVIDER === 'paypal' || providers.paypal ? 'USD' : 'CNY';
+  const catalog = u => priceCatalog(store.catalog(u), currency);
+  const order = orders(store, providers, currency);
   const canUse = (u, slot) => check(store.owned(u.id).includes(slot), '该月份尚未解锁', 403);
   function studio(u, b) {
     const [year, month] = dates(b);
@@ -217,7 +221,7 @@ export function platform({ env = process.env, path, channels, origin, styleEnabl
   async function action(req, res, path, b, u) {
     if (path === 'state')
       return {
-        ...store.catalog(u),
+        ...catalog(u),
         user: u || null,
         channels: Object.keys(providers),
         sandbox: mode === 'sandbox',
@@ -234,6 +238,20 @@ export function platform({ env = process.env, path, channels, origin, styleEnabl
     check(u, '请先登录', 401);
     auth.limit(u.id, 180);
     switch (path) {
+      case 'paypal-info': {
+        check(providers.paypal?.publicOptions, 'PayPal 尚未开通', 503);
+        const current = catalog(u);
+        const product = current.products.find(p => p.available && p.id === b.product)
+          || selection(current, b.product);
+        check(product && !product.slots.some(s => current.rights.includes(s)),
+          '商品或已购月份发生变化，请返回商城重新选择', 409);
+        return { actor: u.id, product: product.id, name: product.name, amount: product.price,
+          slots: product.slots.length, currency, sandbox: mode === 'sandbox',
+          ...providers.paypal.publicOptions };
+      }
+      case 'paypal-capture':
+        auth.limit('capture:' + u.id, 15);
+        return order.capture(u, { id: string(b.id), checkout: string(b.checkout) });
       case 'orders':
         return { orders: order.list(u.id) };
       case 'refresh':

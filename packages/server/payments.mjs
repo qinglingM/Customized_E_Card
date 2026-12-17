@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual, sign, verify, createDecipheriv } from 'nod
 import { readFileSync } from 'node:fs';
 import QRCode from 'qrcode-terminal/vendor/QRCode/index.js';
 import { key, check, digest } from './database.mjs';
+import { paypal } from './paypal.mjs';
 
 const now = () => Math.floor(Date.now() / 1000);
 const signed = (data, pem) => sign('sha256', Buffer.from(data), pem).toString('base64');
@@ -407,6 +408,24 @@ export function paymentChannels(env, origin) {
       throw new Error('无法读取 ' + name + ' 密钥文件');
     }
   }
+  if (env.PAYMENT_PROVIDER === 'paypal') {
+    const clientId = credential('PAYPAL_CLIENT_ID');
+    const merchantId = credential('PAYPAL_MERCHANT_ID');
+    const webhookId = credential('PAYPAL_WEBHOOK_ID');
+    const secret = credential('PAYPAL_SECRET');
+    check([clientId, merchantId, webhookId].every(id => /^[A-Za-z0-9_-]+$/.test(id)) &&
+      secret && secret !== clientId, 'PayPal 商户配置无效');
+    const googleEnabled = env.PAYPAL_GOOGLE_PAY === 'on';
+    const googleMerchantId = env.GOOGLE_PAY_MERCHANT_ID?.trim() || '';
+    check(!googleEnabled || mode === 'sandbox' || /^[A-Za-z0-9_-]{6,64}$/.test(googleMerchantId),
+      '请配置 Google Pay 正式商家 ID');
+    const channel = paypal({ origin, clientId, merchantId, webhookId, secret, live: mode === 'live' });
+    // Only public SDK parameters may cross the API boundary.
+    channel.publicOptions = { clientId, merchantId, cardEnabled: env.PAYPAL_CARD === 'on',
+      googleEnabled, googleMerchantId: googleEnabled ? googleMerchantId : '' };
+    return { paypal: channel };
+  }
+  check(!env.PAYMENT_PROVIDER || env.PAYMENT_PROVIDER === 'stripe', '不支持的支付渠道');
   const secret = credential('STRIPE_SECRET');
   const webhook = credential('STRIPE_WEBHOOK');
   const keyMode = /^(?:sk|rk)_(live|test)_[a-zA-Z0-9_]+$/.exec(secret)?.[1];
