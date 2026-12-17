@@ -54,6 +54,12 @@ try {
   // The API intentionally omits built-in preview URLs. The client resolves the 12 masters.
   await page.locator('.slots a:nth-child(12) > svg.calendar-art').waitFor();
   assert.equal(await page.locator('.slots a > svg.calendar-art').count(), 12);
+  await page.locator('.slots a:nth-child(4)').click();
+  await page.locator('.month-actions [data-buy="year-fig-table-04"]').waitFor();
+  assert.match(await page.locator('.edit-month').getAttribute('href'), /\/4$/);
+  assert.match(await page.locator('.zoom > svg').getAttribute('aria-label'), /April/);
+  const frame = await page.locator('.detail .large').boundingBox();
+  assert.deepEqual(await page.locator('.zoom > svg').boundingBox(), frame);
   await button('下一年').click();
   await page.locator('[data-buy="' + collection.id + '"]').click();
   const before = await getState();
