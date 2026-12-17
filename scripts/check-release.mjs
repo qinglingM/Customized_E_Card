@@ -19,9 +19,12 @@ try {
 } catch {
   block('支付环境、密钥文件或回调域名配置无效');
 }
-if (!channels.stripe) block('Stripe 尚未启用');
-if (process.argv.includes('--stripe')) {
-  if (!issues.length) console.log('Stripe 正式配置格式有效。仍需在控制台核对账户、币种、签名和通知送达情况。');
+const provider = env.PAYMENT_PROVIDER || 'stripe';
+if (!Object.hasOwn(channels, provider)) block('目标支付渠道尚未启用');
+const checkProvider = ['stripe', 'paypal'].find(name => process.argv.includes('--' + name));
+if (checkProvider) {
+  if (checkProvider !== provider) block('验收渠道与实际配置不同');
+  if (!issues.length) console.log(checkProvider, '正式配置格式有效。仍需在控制台核对账户、币种、签名和通知送达情况。');
   process.exit(issues.length ? 1 : 0);
 }
 const file =
