@@ -1,0 +1,15 @@
+# Optional live overlay. The default stack stays off and never mounts credentials.
+services:
+  studio:
+    environment:
+      PAYMENT_MODE: live
+      STRIPE_SECRET_FILE: /run/secrets/stripe_api
+      STRIPE_WEBHOOK_FILE: /run/secrets/stripe_webhook
+    secrets:
+      - stripe_api
+      - stripe_webhook
+secrets:
+  stripe_api:
+    file: /etc/calendarstudio/stripe/api-key
+  stripe_webhook:
+    file: /etc/calendarstudio/stripe/webhook-secret
