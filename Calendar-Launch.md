@@ -23,9 +23,30 @@ npm run admin -- operator_name revoke
 
 正式页面由反向代理提供 HTTPS 并原样转发 Host，设置 PUBLIC_ORIGIN 为不含尾斜线的源地址，应用只允许该站点发起写请求。生产环境配置请求频率限制、上传上限 13 MB、120 秒以上的图片转换超时、日志脱敏及告警。应用仅在明确配置 PUBLIC_ORIGIN 后使用 BIND_HOST。容器部署可使用 Dockerfile，持久卷挂在 /data，确保 node 用户可写，仅让代理访问内部 8001 端口。
 
-## Stripe Checkout
+## PayPal 海外收款
 
-日历商城只启用 Stripe 托管收银台，使用银行卡单次付款。钱包是否显示由 Stripe 根据账户、设备和购买环境决定。商品以人民币分计价，默认单月 9.90 元，全年 69.90 元，多选和补齐全年由服务器重新计价。上线前确认账户可以按 CNY 收款，覆盖最小订单金额。贺卡和请柬仍沿用本机模拟解锁。
+生产站选择 `PAYMENT_PROVIDER=paypal`。默认 `PAYMENT_MODE=off`，展示美元价格，允许保存待付款订单。单月 US$2.99，全年 US$19.99，选月按月累加，补齐全年按原有的剩余月数比例计算。原人民币订单继续按人民币显示，无法直接改成美元扣款。人民币后台调价只影响原人民币价目表。美元价格独立维护在 `packages/core/pricing.mjs`。
+
+1. 在 [PayPal 中国](https://www.paypal.cn/) 注册企业卖家，核实数字日历类别、全球收单、REST API 和美元收款权限。在 [开发者后台](https://developer.paypal.com/dashboard/applications) 为正确的收款账户创建应用，分别管理测试与正式凭据。
+2. 在同一应用中添加 Webhook。正式地址为 `https://calendarstudio.top/api/calendar/hook/paypal`，沙箱使用独立测试域名。订阅 `CHECKOUT.ORDER.APPROVED`、`CHECKOUT.PAYMENT-APPROVAL.REVERSED`、`PAYMENT.CAPTURE.COMPLETED`、`PAYMENT.CAPTURE.PENDING`、`PAYMENT.CAPTURE.DECLINED`、`PAYMENT.CAPTURE.REFUNDED` 和 `PAYMENT.CAPTURE.REVERSED`。保留原始通知和全部 PayPal 签名头。
+3. 使用独立测试站配置 `PAYMENT_MODE=sandbox`、`PAYMENT_PROVIDER=paypal`、HTTPS 的 `PUBLIC_ORIGIN` 和独立的 `CALENDAR_DATA_DIR`。通过安全渠道为 `PAYPAL_CLIENT_ID`、`PAYPAL_SECRET`、`PAYPAL_WEBHOOK_ID`、`PAYPAL_MERCHANT_ID` 配置沙箱值或同名加 `_FILE` 的只读路径，每项仅选一种。不要把密钥提交到代码库或聊天中。测试买家与卖家必须分开，切勿用真实银行卡测试。
+4. 通过 PayPal 账户开通访客结账。独立卡按钮需商户具备相应能力，并设置 `PAYPAL_CARD=on`。Google Pay 需先向 PayPal 申请高级版及支付方式权限，并在 [Google Pay 控制台](https://pay.google.com/business/console) 提交真实商家和网站进行审核。获批后设置 `PAYPAL_GOOGLE_PAY=on` 和 `GOOGLE_PAY_MERCHANT_ID`。两个按钮分别经过平台和设备资格检查，不符合条件时仍可使用 PayPal 托管结账。
+5. 验收单月、多选、补齐和全年。验证取消再支付、扣款回跳与通知的到达顺序、部分及全额退款。支付页只向本站发送订单 ID，卡资料和钱包凭据由对应平台处理。服务器按收到的买家批准发起幂等收款，只有核验订单、收款方、币种和已完成的扣款金额后才解锁。查询交易本身不会扣款。
+
+### 生产启用
+
+在服务器项目目录外的 `/etc/calendarstudio/paypal/` 分别保存 `client-id`、`secret`、`webhook-id` 和 `merchant-id`，各文件只存一行正式值。容器中的 node 用户需能读取文件。密钥通过只读挂载传入，严禁把文件放进网页或镜像。先确认账户、签名和退款测试都通过。以下配置检查只检验格式，不会代替真实平台验证。
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/compose.paypal.yaml run --rm --no-deps studio node scripts/check-release.mjs --paypal
+docker compose -f deploy/compose.yaml -f deploy/compose.paypal.yaml up -d --build --wait
+```
+
+启用后确认 `/api/calendar/state` 仅显示 `paypal`，币种为 `USD`，`sandbox` 和 `temporary` 均为 false。后续发布保留两个配置文件。只用基础 Compose 会关停真实支付和通知入口。切换或停用前须核对未结清订单。禁止将测试数据库覆盖正式数据卷。
+
+## 备用 Stripe Checkout
+
+选择备用配置时仅启用 Stripe 托管收银台，使用银行卡单次付款。钱包是否显示由 Stripe 根据账户、设备和购买环境决定。商品以人民币分计价，默认单月 9.90 元，全年 69.90 元，多选和补齐全年由服务器重新计价。上线前确认账户可以按 CNY 收款，覆盖最小订单金额。贺卡和请柬仍沿用本机模拟解锁。
 
 - 默认 `off` 可保存、查看和取消待付款订单。开启后可在订单页继续支付。只有服务端确认支付才发放账号权益。
 - 测试用独立 HTTPS 站点和数据目录，设置 `PAYMENT_MODE=sandbox`，使用 `sandbox.sqlite` 和测试密钥。生产站禁止切到测试数据库。
@@ -52,7 +73,7 @@ docker compose -f deploy/compose.yaml -f deploy/compose.stripe.yaml up -d --buil
 
 ```sh
 npx playwright install chromium
-CALENDAR_E2E_ORIGIN=https://test.example.com E2E_PROVIDER=stripe npm run test:browser
+CALENDAR_E2E_ORIGIN=https://test.example.com E2E_PROVIDER=paypal npm run test:browser
 ```
 
 4. 补做真实渠道单月、组合包、退款、重复通知、中断后查单、取消订单、越权、多人跨设备保存及 12 页打印验收。若未验收，保持渠道关闭。不要把测试订单导入生产数据。

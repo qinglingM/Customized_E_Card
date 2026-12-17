@@ -1,6 +1,7 @@
 import { platform } from './packages/server/platform.mjs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { convertCalendarPhoto, StyleError } from './packages/server/calendar-style.mjs';
@@ -27,6 +28,7 @@ function staticPath(pathname) {
   if (/^\/apps\/(mobile|desktop|calendar)\/$/.test(pathname)) return pathname + 'index.html';
   if (
     pathname === '/index.html' ||
+    ['/apps/calendar/pay.html','/apps/calendar/pay.css','/apps/calendar/pay.mjs','/apps/calendar/paypal-sdk.mjs'].includes(pathname) ||
     /^\/apps\/calendar\/(detail|editor)-cherry\.css$/.test(pathname) ||
     /^\/assets\/studio\/(cherries|wordmark|stripes|masthead)\.webp$/.test(pathname) ||
     /^\/apps\/(mobile|desktop|calendar)\/(index\.html|main\.mjs|styles\.css|editor\.mjs|admin\.mjs|drafts\.mjs)$/.test(
@@ -152,6 +154,21 @@ export function createRitualsServer({
 
     try {
       let body = await readFile(new URL('.' + path, import.meta.url));
+      if (path === '/apps/calendar/pay.html') {
+        const nonce = randomBytes(18).toString('base64');
+        const hosts = 'https://*.paypal.com https://*.paypalobjects.com https://pay.google.com';
+        response.setHeader('Referrer-Policy', 'no-referrer');
+        response.setHeader('Content-Security-Policy', [
+          "default-src 'self'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'",
+          "script-src 'self' 'nonce-" + nonce + "' " + hosts,
+          "style-src 'self' 'unsafe-inline' " + hosts,
+          "frame-src 'self' " + hosts,
+          "connect-src 'self' " + hosts + ' https://www.google.com https://accounts.google.com',
+          "img-src 'self' data: " + hosts + ' https://www.gstatic.com',
+          "form-action 'self' https://*.paypal.com",
+        ].join('; '));
+        body = body.toString().replace('__PAY_NONCE__', nonce);
+      }
       if (/^\/apps\/(mobile|desktop|calendar)\/index\.html$/.test(path))
         body = body
           .toString()
@@ -163,7 +180,7 @@ export function createRitualsServer({
       }
       response.writeHead(200, {
         'Content-Type': contentTypes[extname(path)],
-        'Cache-Control': /^\/assets\/fonts\/[a-z0-9-]+\/[a-f0-9]+\//.test(path)
+        'Cache-Control': path === '/apps/calendar/pay.html' ? 'private, no-store' : /^\/assets\/fonts\/[a-z0-9-]+\/[a-f0-9]+\//.test(path)
           ? 'public, max-age=31536000, immutable'
           : 'no-cache',
         'X-Content-Type-Options': 'nosniff',
@@ -181,6 +198,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const port = Number(process.argv[2] ?? process.env.PORT ?? 8001);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('请输入有效的本地端口');
   process.umask(0o077);
+  if (!process.env.PAYMENT_PROVIDER && (process.env.PAYMENT_MODE || 'off') === 'off')
+    process.env.PAYMENT_PROVIDER = 'paypal';
   if (!process.env.CALENDAR_DATA_DIR)
     console.warn('临时数据库，重启后清空。持久化请配置 CALENDAR_DATA_DIR。');
   createRitualsServer().listen(
