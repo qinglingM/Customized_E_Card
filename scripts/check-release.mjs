@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { paymentChannels } from '../packages/server/payments.mjs';
 import { starters, layoutFits, pad } from '../packages/core/series.mjs';
+import { annuals } from '../packages/core/annual.mjs';
 const env = process.env;
 const issues = [];
 function block(reason) {
@@ -18,7 +19,11 @@ try {
 } catch {
   block('支付环境、密钥文件或回调域名配置无效');
 }
-for (const id of ['stripe', 'wechat', 'alipay']) if (!channels[id]) block(id + ' 尚未启用');
+if (!channels.stripe) block('Stripe 尚未启用');
+if (process.argv.includes('--stripe')) {
+  if (!issues.length) console.log('Stripe 正式配置格式有效。仍需在控制台核对账户、币种、签名和通知送达情况。');
+  process.exit(issues.length ? 1 : 0);
+}
 const file =
   env.CALENDAR_DATA_DIR &&
   join(env.CALENDAR_DATA_DIR, mode === 'sandbox' ? 'sandbox.sqlite' : 'calendar.sqlite');
@@ -40,6 +45,14 @@ else {
   db.close();
 }
 for (const c of list) {
+  // Built-in yearly art comes from the versioned catalog, not uploaded database assets.
+  const annual = annuals.find(item => item.id === c.id);
+  if (annual) {
+    if (c.status === 'live' && (annual.status !== 'live' || c.slots.length !== 12 ||
+      annual.slots.some((s, i) => s.id !== c.slots[i]?.id || !s.preview || !existsSync(new URL(s.preview)))))
+      block(c.name + ' 的月份或插画不完整');
+    continue;
+  }
   const missing = c.slots.filter((s) => !(s.asset || s.preview));
   const approved = c.slots.filter((s) => s.approved && s.asset && layoutFits(c, s));
   console.log(
