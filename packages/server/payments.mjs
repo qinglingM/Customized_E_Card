@@ -55,28 +55,51 @@ function qr(code) {
 }
 
 export function stripe({ secret, webhook, origin, fetcher = fetch }) {
-  const live = secret.startsWith('sk_live_');
+  const live = /^(?:sk|rk)_live_/.test(secret);
   const endpoint = 'https://api.stripe.com/v1/checkout/sessions';
   const headers = { Authorization: 'Bearer ' + secret };
-  function session(s) {
-    const id = s.client_reference_id;
+  const paymentOf = (s) => s.payment_intent?.id ?? s.payment_intent;
+  const matches = (s) =>
+    s?.livemode === live &&
+    s.mode === 'payment' &&
+    s.currency === 'cny' &&
+    typeof s.id === 'string' && s.id.startsWith('cs_') &&
+    typeof s.client_reference_id === 'string' && s.client_reference_id.length > 0 &&
+    s.metadata?.order === s.client_reference_id;
+  function verifyOrder(s, o) {
     check(
-      s.livemode === live && s.metadata?.order === id && s.currency === 'cny' && s.mode === 'payment',
+      matches(s) && s.client_reference_id === o.id && s.amount_total === o.amount &&
+        (!o.checkout || s.id === o.checkout),
+      'Stripe 收银台与订单不匹配',
+      409,
     );
-    if (s.payment_status !== 'paid') return pending(id, s.status === 'expired' ? 'closed' : 'pending');
-    const pi = s.payment_intent;
-    const charge = pi?.latest_charge;
-    const refund = charge?.refunded
-      ? s.amount_total
-      : (charge?.refunds?.data
-          ?.filter((r) => r.status === 'succeeded')
-          .reduce((sum, r) => sum + r.amount, 0) ?? 0);
-    return { ...receipt(id, pi.id || pi, s.amount_total, refund), checkout: s.id };
+  }
+  function session(s, failed = false) {
+    const id = s.client_reference_id;
+    check(matches(s) && Number.isSafeInteger(s.amount_total) && s.amount_total > 0);
+    if (s.payment_status !== 'paid') {
+      const status = failed || s.status === 'expired' ? 'closed' : 'pending';
+      return { ...pending(id, status), checkout: s.id };
+    }
+    const payment = paymentOf(s);
+    check(typeof payment === 'string' && payment.startsWith('pi_') && !failed && s.status !== 'expired');
+    const charge = s.payment_intent?.latest_charge;
+    const refunds = charge?.refunds?.data;
+    // A newly created refund can still fail. Only revoke access after it succeeds.
+    let refund = !refunds && charge?.refunded ? s.amount_total : 0;
+    for (const r of refunds || []) {
+      if (r.status !== 'succeeded') continue;
+      check(Number.isSafeInteger(r.amount) && r.amount > 0 && (!r.currency || r.currency === s.currency));
+      refund += r.amount;
+    }
+    check(refund <= s.amount_total);
+    return { ...receipt(id, payment, s.amount_total, refund), checkout: s.id };
   }
   return {
     async start(o) {
       const body = new URLSearchParams({
         mode: 'payment',
+        'payment_method_types[0]': 'card',
         client_reference_id: o.id,
         'metadata[order]': o.id,
         'payment_intent_data[metadata][order]': o.id,
@@ -84,8 +107,8 @@ export function stripe({ secret, webhook, origin, fetcher = fetch }) {
         'line_items[0][price_data][unit_amount]': o.amount,
         'line_items[0][price_data][product_data][name]': o.name,
         'line_items[0][quantity]': 1,
-        success_url: origin + '/apps/calendar/#orders',
-        cancel_url: origin + '/apps/calendar/#orders',
+        success_url: origin + '/apps/calendar/?return=stripe&order=' + encodeURIComponent(o.id) + '#orders',
+        cancel_url: origin + '/apps/calendar/?return=cancel#orders',
         expires_at: Math.floor(o.created / 1000) + 3600,
       });
       const s = await (
@@ -95,8 +118,17 @@ export function stripe({ secret, webhook, origin, fetcher = fetch }) {
           headers: { ...headers, 'Idempotency-Key': o.id },
         })
       ).json();
-      check(s.livemode === live && s.id && new URL(s.url).origin === 'https://checkout.stripe.com');
+      verifyOrder(s, o);
+      check(new URL(s.url).origin === 'https://checkout.stripe.com');
       return { link: s.url, checkout: s.id };
+    },
+    async findOrder(payment) {
+      if (typeof payment !== 'string' || !payment.startsWith('pi_')) return null;
+      const url = endpoint + '?' + new URLSearchParams({ payment_intent: payment, limit: 2 });
+      const { data, has_more } = await (await send(fetcher, url, { headers })).json();
+      if (has_more || data?.length !== 1) return null;
+      const s = data[0];
+      return matches(s) && paymentOf(s) === payment ? s.client_reference_id : null;
     },
     async query(o) {
       check(o.checkout, '请先重新打开收银台');
@@ -110,10 +142,22 @@ export function stripe({ secret, webhook, origin, fetcher = fetch }) {
           { headers },
         )
       ).json();
+      verifyOrder(s, o);
+      // Expanded lists only include the first page of refunds.
+      const charge = s.payment_intent?.latest_charge;
+      let page = charge?.refunds;
+      while (page?.has_more) {
+        const cursor = page.data.at(-1)?.id;
+        check(charge.id && cursor, 'Stripe 退款记录不完整', 502);
+        const params = new URLSearchParams({ charge: charge.id, starting_after: cursor, limit: 100 });
+        page = await (await send(fetcher, 'https://api.stripe.com/v1/refunds?' + params, { headers })).json();
+        check(page.data.at(-1)?.id !== cursor, 'Stripe 退款记录不完整', 502);
+        charge.refunds.data.push(...page.data);
+      }
       return session(s);
     },
     notify(raw, h) {
-      const parts = (h['stripe-signature'] || '').split(',');
+      const parts = (h['stripe-signature'] || '').split(',').map((p) => p.trim());
       const t = parts.find((p) => p.startsWith('t='))?.slice(2);
       timely(t);
       const mac = createHmac('sha256', webhook)
@@ -128,29 +172,25 @@ export function stripe({ secret, webhook, origin, fetcher = fetch }) {
       );
       const event = JSON.parse(raw),
         s = event.data.object;
-      check(event.livemode === live);
-      if (
-        ['charge.refund.updated', 'refund.updated', 'refund.created'].includes(event.type) &&
-        s.payment_intent
-      )
-        return { payment: s.payment_intent, query: true, event: event.id };
-      if (!s.metadata?.order) return null;
-      if (
-        event.type === 'charge.refunded' ||
-        event.type === 'charge.refund.updated' ||
-        event.type === 'refund.updated'
-      ) {
-        return { id: s.metadata.order, query: true, event: event.id };
+      check(event.livemode === live && typeof event.id === 'string' && event.id.length > 0);
+      const refundEvents = ['charge.refunded', 'charge.refund.updated', 'refund.updated', 'refund.created'];
+      if (refundEvents.includes(event.type)) {
+        const payment = paymentOf(s);
+        if (typeof payment !== 'string' || !payment.startsWith('pi_')) return null;
+        return { payment, query: true, event: event.id };
       }
+      if (!s.metadata?.order) return null;
       if (
         ![
           'checkout.session.completed',
           'checkout.session.async_payment_succeeded',
+          'checkout.session.async_payment_failed',
           'checkout.session.expired',
         ].includes(event.type)
       )
         return null;
-      return { ...session(s), event: event.id };
+      if (event.type === 'checkout.session.expired') check(s.status === 'expired');
+      return { ...session(s, event.type === 'checkout.session.async_payment_failed'), event: event.id };
     },
   };
 }
@@ -349,45 +389,28 @@ export function alipay({ app, seller, privateKey, publicKey, origin, live, fetch
 }
 
 export function paymentChannels(env, origin) {
-  const live = env.PAYMENT_MODE === 'live',
-    channels = {};
-  if (!['sandbox', 'live'].includes(env.PAYMENT_MODE)) return channels;
-  check(origin?.startsWith('https://'), '支付需要配置 HTTPS PUBLIC_ORIGIN');
-  const read = (file) => readFileSync(file, 'utf8');
-  if (env.STRIPE_SECRET && env.STRIPE_WEBHOOK) {
-    check(env.STRIPE_SECRET.startsWith(live ? 'sk_live_' : 'sk_test_'), 'Stripe 环境与密钥不一致');
-    channels.stripe = stripe({ origin, secret: env.STRIPE_SECRET, webhook: env.STRIPE_WEBHOOK });
+  const mode = env.PAYMENT_MODE || 'off';
+  if (mode === 'off') return {};
+  check(mode === 'live' || mode === 'sandbox', 'PAYMENT_MODE 仅支持 off、sandbox 或 live');
+  check(
+    origin?.startsWith('https://') && URL.canParse(origin) && new URL(origin).origin === origin,
+    '支付需要配置 HTTPS PUBLIC_ORIGIN',
+  );
+  function credential(name) {
+    const file = env[name + '_FILE'];
+    check(!(env[name] && file), name + ' 与对应的密钥文件只能配置一项');
+    check(env[name] || file, '缺少 ' + name + ' 或对应的密钥文件');
+    if (!file) return env[name].trim();
+    try {
+      return readFileSync(file, 'utf8').trim();
+    } catch {
+      throw new Error('无法读取 ' + name + ' 密钥文件');
+    }
   }
-  if (env.ALI_APP_ID && env.ALI_SELLER_ID && env.ALI_PRIVATE_FILE && env.ALI_PUBLIC_FILE)
-    channels.alipay = alipay({
-      origin,
-      live,
-      app: env.ALI_APP_ID,
-      seller: env.ALI_SELLER_ID,
-      privateKey: read(env.ALI_PRIVATE_FILE),
-      publicKey: read(env.ALI_PUBLIC_FILE),
-    });
-  if (
-    live &&
-    env.WX_APP_ID &&
-    env.WX_MCH_ID &&
-    env.WX_SERIAL &&
-    env.WX_PUBLIC_ID &&
-    env.WX_V3_KEY &&
-    env.WX_PRIVATE_FILE &&
-    env.WX_PUBLIC_FILE
-  ) {
-    check(Buffer.byteLength(env.WX_V3_KEY) === 32);
-    channels.wechat = wechat({
-      origin,
-      app: env.WX_APP_ID,
-      merchant: env.WX_MCH_ID,
-      serial: env.WX_SERIAL,
-      publicId: env.WX_PUBLIC_ID,
-      v3: env.WX_V3_KEY,
-      privateKey: read(env.WX_PRIVATE_FILE),
-      publicKey: read(env.WX_PUBLIC_FILE),
-    });
-  }
-  return channels;
+  const secret = credential('STRIPE_SECRET');
+  const webhook = credential('STRIPE_WEBHOOK');
+  const keyMode = /^(?:sk|rk)_(live|test)_[a-zA-Z0-9_]+$/.exec(secret)?.[1];
+  check(keyMode === (mode === 'live' ? 'live' : 'test'), 'Stripe 密钥格式或环境不正确');
+  check(/^whsec_[a-zA-Z0-9_-]+$/.test(webhook), 'Stripe Webhook 签名密钥格式不正确');
+  return { stripe: stripe({ origin, secret, webhook }) };
 }

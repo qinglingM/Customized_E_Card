@@ -15,15 +15,31 @@ export function orders(store, channels) {
       slots: all('SELECT slot FROM calendar_order_items WHERE orders=?', o.id).map((s) => s.slot),
     }));
   const busy = new Set();
+  const expired = (o) => Date.now() - o.created >= 3600000;
+  // A process can stop between inserting the order and saving its checkout.
+  // A link can only reach the browser after it has been saved successfully.
+  const closeUnsent = (id) => run(
+    `UPDATE calendar_orders SET status='closed' WHERE id=? AND status='pending'
+      AND link IS NULL AND checkout IS NULL AND payment IS NULL`,
+    id,
+  );
+  async function resume(user, o) {
+    check(Object.hasOwn(channels, o.provider), '该渠道暂停使用', 503);
+    if (!expired(o)) return { id: o.id, link: o.link };
+    check(o.provider === 'stripe', '收银台已过期，请在订单页核对交易', 409);
+    // A local timeout alone cannot prove that the buyer did not pay.
+    if (o.link || o.checkout) await refresh(user, o.id);
+    else if (!busy.has(o.id)) closeUnsent(o.id);
+    const status = find(o.id).status;
+    const message = status === 'closed' ? '收银台已关闭，请重新下单' :
+      status === 'pending' ? '交易仍在确认中，请稍后在订单页核对' : '订单状态已更新，请在订单页查看';
+    check(false, message, 409);
+  }
   async function start(user, input) {
     if (input.order) {
       const previous = find(input.order);
       check(previous && previous.user === user.id && previous.status === 'pending', '订单不可支付', 409);
-      if (previous.link) {
-        check(Object.hasOwn(channels, previous.provider), '该渠道暂停使用', 503);
-        check(Date.now() - previous.created < 3600000, '收银台已过期，请核对交易后重试', 409);
-        return { id: previous.id, link: previous.link };
-      }
+      if (previous.link) return resume(user, previous);
       input = {
         ...input,
         provider: previous.provider === 'deferred' ? (input.provider || 'deferred') : previous.provider,
@@ -95,10 +111,7 @@ export function orders(store, channels) {
       return find(id);
     });
     if (deferred) return { id: o.id, pending: true };
-    if (o.link) {
-      check(Date.now() - o.created < 3600000, '收银台已过期，请在订单页核对交易', 409);
-      return { id: o.id, link: o.link };
-    }
+    if (o.link || (o.provider === 'stripe' && expired(o))) return resume(user, o);
     check(!busy.has(o.id), '订单生成中', 409);
     busy.add(o.id);
     try {
@@ -115,11 +128,7 @@ export function orders(store, channels) {
       );
       return { id: o.id, link: response.link };
     } catch (error) {
-      // No checkout URL or QR was sent to the browser, so a new attempt is safe.
-      run(
-        "UPDATE calendar_orders SET status='closed' WHERE id=? AND status='pending' AND link IS NULL",
-        o.id,
-      );
+      closeUnsent(o.id);
       throw error;
     } finally {
       busy.delete(o.id);
@@ -130,17 +139,17 @@ export function orders(store, channels) {
     transaction(() => {
       const o = find(result.id);
       check(o && o.provider === provider, '订单不存在', 404);
-      if (
-        result.event &&
-        !run(
-          'INSERT OR IGNORE INTO calendar_payment_events VALUES(?,?,?,?)',
-          provider,
-          result.event,
-          o.id,
-          Date.now(),
-        ).changes
-      )
-        return;
+      check(['closed', 'paid', 'partial', 'refunded'].includes(result.status), '交易状态无效', 409);
+      check((result.checkout ?? null) === o.checkout, '收银台与订单不匹配', 409);
+      if (result.event) {
+        const previous = one('SELECT orders FROM calendar_payment_events WHERE provider=? AND event=?',
+          provider, result.event);
+        if (previous) {
+          check(previous.orders === o.id, '交易通知与订单不匹配', 409);
+          return;
+        }
+        run('INSERT INTO calendar_payment_events VALUES(?,?,?,?)', provider, result.event, o.id, Date.now());
+      }
       if (result.status === 'closed') {
         if (o.status === 'pending')
           run("UPDATE calendar_orders SET status='closed',link=NULL WHERE id=?", o.id);
@@ -148,9 +157,10 @@ export function orders(store, channels) {
       }
       check(
         result.amount === o.amount &&
-          result.payment &&
+          typeof result.payment === 'string' && result.payment.length > 0 &&
           (!o.payment || o.payment === result.payment) &&
-          (!o.checkout || o.checkout === result.checkout),
+          !one('SELECT 1 FROM calendar_orders WHERE provider=? AND payment=? AND id<>?',
+            provider, result.payment, o.id),
         '交易不匹配',
         409,
       );
@@ -187,13 +197,14 @@ export function orders(store, channels) {
       WHERE id=? AND user=? AND provider='deferred' AND status='pending'`, id, user.id).changes,
       '订单状态已变化', 409);
   }
-  async function refresh(user, id) {
+  async function refresh(user, id, expectedPayment) {
     const o = find(id);
     check(o && (user.admin || o.user === user.id), '订单不存在', 404);
     if (!['pending', 'paid', 'partial'].includes(o.status)) return;
     check(channels[o.provider], '渠道尚未开通', 503);
     const result = await channels[o.provider].query(o);
     check(result.id === id);
+    if (expectedPayment) check(result.payment === expectedPayment, '退款交易与订单不匹配', 409);
     check(!result.review, '渠道显示有退款，请核对退款成功通知', 409);
     settle(o.provider, { ...result, event: 'query-' + digest(JSON.stringify(result)) });
   }
@@ -201,12 +212,14 @@ export function orders(store, channels) {
     check(Object.hasOwn(channels, provider), '渠道未开放', 404);
     const result = await channels[provider].notify(raw, headers);
     if (result?.query) {
-      const id =
-        result.id ||
-        one('SELECT id FROM calendar_orders WHERE provider=? AND payment=?', provider, result.payment)
-          ?.id;
+      let id = result.id;
+      if (!id && result.payment) {
+        id = one('SELECT id FROM calendar_orders WHERE provider=? AND payment=?', provider, result.payment)?.id;
+        // Stripe refund events can reach us before checkout.session.completed.
+        if (!id) id = await channels[provider].findOrder?.(result.payment);
+      }
       if (!id || find(id)?.provider !== provider) return;
-      await refresh({ admin: true }, id);
+      await refresh({ admin: true }, id, result.payment);
     } else settle(provider, result);
   }
   return { list, start, cancel, refresh, hook };
