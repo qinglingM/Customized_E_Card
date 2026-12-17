@@ -751,6 +751,20 @@ document.addEventListener('click', async (ev) => {
 });
 window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
+  // All twelve previews are already loaded. Keep the picture, editor and buy action in sync.
+  if (route === 'detail' && root.dataset.page === 'detail') {
+    const [page, id, month] = location.hash.slice(1).split('/');
+    const current = root.querySelector('.detail .slots a[aria-current="true"]');
+    if (page === 'detail' && current?.hash.split('/')[1] === id) {
+      const series = data.collections.find(c => c.id === id);
+      if (series && (!month || series.slots[Number(month) - 1])) {
+        ++seq;
+        popup.close();
+        detail(series, Number(month));
+        return;
+      }
+    }
+  }
   render();
 });
 window.addEventListener('pageshow', (ev) => {
