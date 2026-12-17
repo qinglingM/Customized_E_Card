@@ -3,6 +3,7 @@ services:
   studio:
     environment:
       PAYMENT_MODE: live
+      PAYMENT_PROVIDER: stripe
       STRIPE_SECRET_FILE: /run/secrets/stripe_api
       STRIPE_WEBHOOK_FILE: /run/secrets/stripe_webhook
     secrets:

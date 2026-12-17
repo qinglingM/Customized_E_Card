@@ -1,0 +1,27 @@
+# Optional live override. Keep credentials outside the repository and image.
+services:
+  studio:
+    environment:
+      PAYMENT_PROVIDER: paypal
+      PAYMENT_MODE: live
+      PAYPAL_CLIENT_ID_FILE: /run/secrets/paypal_client
+      PAYPAL_SECRET_FILE: /run/secrets/paypal_secret
+      PAYPAL_WEBHOOK_ID_FILE: /run/secrets/paypal_webhook
+      PAYPAL_MERCHANT_ID_FILE: /run/secrets/paypal_merchant
+      PAYPAL_CARD: ${PAYPAL_CARD:-off}
+      PAYPAL_GOOGLE_PAY: ${PAYPAL_GOOGLE_PAY:-off}
+      GOOGLE_PAY_MERCHANT_ID: ${GOOGLE_PAY_MERCHANT_ID:-}
+    secrets:
+      - paypal_client
+      - paypal_secret
+      - paypal_webhook
+      - paypal_merchant
+secrets:
+  paypal_client:
+    file: /etc/calendarstudio/paypal/client-id
+  paypal_secret:
+    file: /etc/calendarstudio/paypal/secret
+  paypal_webhook:
+    file: /etc/calendarstudio/paypal/webhook-id
+  paypal_merchant:
+    file: /etc/calendarstudio/paypal/merchant-id

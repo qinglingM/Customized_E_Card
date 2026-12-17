@@ -8,6 +8,7 @@ services:
       PUBLIC_ORIGIN: https://calendarstudio.top
       CALENDAR_DATA_DIR: /data
       PAYMENT_MODE: 'off'
+      PAYMENT_PROVIDER: paypal
       BIND_HOST: 0.0.0.0
       PORT: '8001'
       UV_THREADPOOL_SIZE: '2'
