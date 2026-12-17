@@ -1,4 +1,4 @@
-// Calendar Studio end-to-end test. The tester completes Stripe Checkout with test data.
+// Calendar Studio end-to-end test. The tester completes a hosted checkout with test data.
 import { chromium } from 'playwright';
 import { strict as assert } from 'node:assert';
 import { randomBytes } from 'node:crypto';
@@ -6,8 +6,8 @@ import sharp from 'sharp';
 import { readFile } from 'node:fs/promises';
 
 const origin = process.env.CALENDAR_E2E_ORIGIN;
-const provider = 'stripe';
-assert.equal(process.env.E2E_PROVIDER ?? provider, provider, 'Only Stripe sandbox is supported');
+const provider = process.env.E2E_PROVIDER || 'paypal';
+assert.ok(['paypal','stripe'].includes(provider), 'Only PayPal or Stripe sandbox is supported');
 assert.ok(
   origin && new URL(origin).origin === origin && origin.startsWith('https://') &&
     !['calendarstudio.top', 'www.calendarstudio.top'].includes(new URL(origin).hostname),
@@ -17,7 +17,7 @@ const start = origin + '/apps/calendar/';
 const stateURL = origin + '/api/calendar/state';
 function verifySandbox(state) {
   assert.equal(state.sandbox, true, 'Refusing to use a non-sandbox server');
-  assert.deepEqual(state.channels, [provider], 'Expected a Stripe-only sandbox');
+  assert.deepEqual(state.channels, [provider], 'Unexpected sandbox payment provider');
   return state;
 }
 const response = await fetch(stateURL, { redirect: 'error' });
@@ -64,9 +64,13 @@ try {
   await page.locator('[data-buy="' + collection.id + '"]').click();
   const before = await getState();
   assert.ok(before.user && slots.every((id) => !before.rights.includes(id)));
-  const pay = page.locator('#popup [data-provider="stripe"]');
-  assert.match(await pay.innerText(), /测试/);
-  // Capture the body before the navigation to Stripe discards the previous document.
+  const pay = page.locator(provider === 'paypal' ? '#wallet' : '#popup [data-provider="stripe"]');
+  if (provider === 'paypal') {
+    await page.waitForURL(url => url.pathname === '/apps/calendar/pay.html');
+    await page.locator('#test').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#amount').innerText(), 'US$19.99');
+  } else assert.match(await pay.innerText(), /测试/);
+  // Capture the body before the hosted checkout navigation discards the previous document.
   const [result] = await Promise.all([
     page.waitForResponse((r) =>
       r.url() === origin + '/api/calendar/checkout' && r.request().method() === 'POST',
@@ -81,10 +85,12 @@ try {
     pay.click(),
   ]);
   assert.match(result.id, /^[a-f0-9]{32}$/);
-  const stripeURL = new URL(result.link);
-  assert.ok(stripeURL.origin === 'https://checkout.stripe.com' && stripeURL.pathname.includes('/cs_test_'),
-    'Expected a Stripe test checkout session');
-  console.log('请仅在 Stripe 测试收银台使用测试卡，等待自动跳回 Calendar Studio。');
+  const checkoutURL = new URL(result.link);
+  assert.ok(provider === 'paypal'
+    ? checkoutURL.origin === 'https://www.sandbox.paypal.com' && checkoutURL.searchParams.get('token') === result.checkout
+    : checkoutURL.origin === 'https://checkout.stripe.com' && checkoutURL.pathname.includes('/cs_test_'),
+    'Expected a test checkout session');
+  console.log('请仅使用沙箱测试账号或测试卡，等待自动跳回 Calendar Studio。');
   // The app consumes the return parameters and clears them with history.replaceState.
   await page.waitForURL(start + '#orders', { timeout: 300000 });
   const order = page.locator('.order').filter({ hasText: result.id });
@@ -138,7 +144,7 @@ try {
   }
   assert.ok(!output[0].equals(output[1]), 'Event visibility did not affect export');
   assert.deepEqual(errors, []);
-  console.log('Calendar Studio Stripe sandbox checkout, authorization, event persistence and PNG verified');
+  console.log(provider, 'sandbox checkout, authorization, event persistence and PNG verified');
 } finally {
   await browser.close();
 }
