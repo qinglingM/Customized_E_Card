@@ -163,14 +163,13 @@ async function openWorkspace() {
   root.innerHTML='<div id="app"></div><div id="toast" class="toast hidden" role="status"></div>';
   await import('../'+side+'/main.mjs?v=cherry');
 }
-const providers = { deferred: '订单已提交', local: '仅保存在本机', wechat: '微信扫码', alipay: '支付宝', stripe: 'Stripe 银行卡' };
+const providers = { deferred: '订单已提交', local: '仅保存在本机', stripe: 'Stripe' };
 const money = (n) => '¥' + (n / 100).toFixed(2);
 const currentYear = new Date().getFullYear();
 let data,
   route,
   seq = 0,
   timer,
-  clock,
   cleanup,
   year = currentYear;
 function notify(message) {
@@ -198,11 +197,9 @@ async function api(path, input) {
   return json;
 }
 function modal(content) {
-  clearInterval(clock);
   popup.innerHTML = '<button class="close" aria-label="关闭" data-close>×</button>' + content;
   if (!popup.open) popup.showModal();
 }
-popup.addEventListener('close', () => clearInterval(clock));
 const owned = (s) => data.rights.includes(s.id);
 const count = (c) => c.slots.filter(owned).length;
 function product(id) {
@@ -428,75 +425,58 @@ function requestPurchase(p) {
   if (!p) return notify('请刷新页面查看最新商品');
   if (p.slots.every((id) => data.rights.includes(id))) return notify('已解锁，可直接编辑和导出');
   const overlap = p.slots.filter((id) => data.rights.includes(id)).length;
-  modal(`<h2>${e(p.name)}</h2><h1>${money(p.price)}</h1><p>${'含 ' + p.slots.length + ' 个月份的个人使用权，一次购买，跨年可用。'}</p>
+  const stripe = data.channels.includes('stripe');
+  const label = stripe ? (data.sandbox ? '前往 Stripe 测试支付' : '前往 Stripe 支付') :
+    data.offline ? '保存待付款订单' : '提交待付款订单';
+  const note = stripe
+    ? (data.sandbox ? '测试环境，不会实际扣款。' : '支持信用卡和借记卡。可用的钱包以 Stripe 收银台显示为准。')
+    : data.offline ? '仅保存在此浏览器，未提交到商家，也不会扣款。'
+      : '在线支付暂未开放。提交后不会扣款，开通后可在订单页继续支付。' +
+        (data.temporary ? ' 当前服务重启后会清空订单。' : '');
+  modal(`<h2>${e(p.name)}</h2><h1>${money(p.price)} <small>CNY</small></h1>
+    <p>含 ${p.slots.length} 个月份的个人使用权，一次购买，跨年可用。</p>
     ${overlap ? '<p>其中 ' + overlap + ' 个月已拥有，本次按商品全价购买，不抵扣已有月份。</p>' : ''}
-    <div class="stack">${data.channels.map((id) => '<button class="primary" data-provider="' + id + '">' + providers[id] + (data.sandbox ? '（测试）' : '') + ' · 确认支付</button>').join('') || `<button class="primary" data-provider="deferred">提交订单</button><small>${data.offline ? '待付款订单仅保存在此浏览器，未提交到商家。' : '提交后可在订单页查看，付款后解锁。' + (data.temporary ? ' 当前服务重启后会清空订单。' : '')}</small>`}</div><p class="error"></p>`);
-  popup.querySelectorAll('[data-provider]').forEach(
-    (btn) =>
-      (btn.onclick = async () => {
-        if (!data.offline && !data.user) return login(false, p.id);
-        popup.querySelectorAll('[data-provider]').forEach((b) => (b.disabled = true));
-        try {
-          const provider = btn.dataset.provider;
-          if (data.offline) {
-            saveLocalOrder(p);
-            return showPending();
-          }
-          const result = await api('checkout', {
-            product: p.id,
-            provider,
-            amount: p.price,
-            confirmOverlap: Boolean(overlap),
-            mobile: matchMedia('(max-width:720px)').matches,
-          });
-          try {
-            localStorage.setItem(localKey, JSON.stringify(localOrders().filter((o) => o.product !== p.id)));
-          } catch {
-            // Server order already exists even when the browser cannot clear a draft.
-          }
-          if (result.pending) return showPending();
-          proceed(provider, result);
-        } catch (err) {
-          popup.querySelector('.error').textContent = err.message;
-          popup.querySelectorAll('[data-provider]').forEach((b) => (b.disabled = false));
-        }
-      }),
-  );
+    <div class="stack"><button class="primary" data-provider="${stripe ? 'stripe' : 'deferred'}">${label}</button>
+    <small>${note}</small></div><p class="error" role="alert"></p>`);
+  const btn = popup.querySelector('[data-provider]');
+  const error = popup.querySelector('.error');
+  btn.onclick = async () => {
+    if (!data.offline && !data.user) return login(false, p.id);
+    btn.disabled = true;
+    error.textContent = '';
+    try {
+      if (data.offline) {
+        saveLocalOrder(p);
+        return showPending();
+      }
+      btn.textContent = stripe ? '正在打开 Stripe…' : '正在提交…';
+      const result = await api('checkout', {
+        product: p.id, provider: btn.dataset.provider, amount: p.price, confirmOverlap: Boolean(overlap),
+      });
+      try {
+        localStorage.setItem(localKey, JSON.stringify(localOrders().filter((o) => o.product !== p.id)));
+      } catch {
+        // The server order remains available even if a local draft cannot be cleared.
+      }
+      if (!popup.open || !btn.isConnected) return;
+      if (result.pending) return showPending();
+      goToStripe(result);
+    } catch (err) {
+      error.textContent = err.message;
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  };
 }
 function showPending() {
   popup.close();
   if (route === 'orders') render();
   else location.hash = 'orders';
 }
-function proceed(provider, result) {
-  if (provider !== 'wechat') {
-    location.assign(result.link);
-    return;
-  }
-  modal(
-    '<h2>微信扫码支付</h2><img class="qr" alt="微信支付二维码" src="' +
-      e(result.link) +
-      '"><p>付款后将自动更新订单。</p><a href="#orders" data-close>查看订单 →</a>',
-  );
-  let attempts = 0;
-  clock = setInterval(async () => {
-    if (++attempts > 25 || !popup.open) {
-      clearInterval(clock);
-      return;
-    }
-    try {
-      await api('refresh', { id: result.id });
-      const o = (await api('orders', {})).orders.find((o) => o.id === result.id);
-      if (o.status !== 'pending') {
-        popup.close();
-        location.hash = 'orders';
-        await render();
-      }
-    } catch {
-      clearInterval(clock);
-      notify('请在订单页查询支付结果');
-    }
-  }, 6000);
+function goToStripe({ link }) {
+  if (typeof link !== 'string' || !link.startsWith('https://checkout.stripe.com/'))
+    throw Error('无法打开 Stripe，请到订单页重试');
+  location.assign(link);
 }
 const states = {
   paid: '已支付',
@@ -525,8 +505,8 @@ function orderRows(rows, admin = false) {
       ? (o.provider === 'local' && !data.offline ? '<button data-buy="' + o.product + '">提交到账号</button>'
          : data.channels.length ? '<button data-buy="' + o.product + '">继续支付</button>' : '') +
         '<button class="outline" data-cancel="' + o.id + '">取消订单</button>'
-      : o.status === 'pending' && !admin ? '<button data-resume="' + o.id + '">继续支付</button>' : ''}
-    ${!['local','deferred'].includes(o.provider) && ['paid', 'pending', 'partial'].includes(o.status) ? '<button class="outline" data-refresh="' + o.id + '">核对交易</button>' : ''}</div></div>`,
+      : o.status === 'pending' && !admin && data.channels.includes(o.provider) ? '<button data-resume="' + o.id + '">继续支付</button>' : ''}
+    ${data.channels.includes(o.provider) && ['paid', 'pending', 'partial'].includes(o.status) ? '<button class="outline" data-refresh="' + o.id + '">核对交易</button>' : ''}</div></div>`,
       )
       .join('') || '<p>暂无订单</p>'
   );
@@ -655,12 +635,32 @@ async function render() {
       else dispose?.();
     } else if (route === 'orders') {
       const orders = data.offline ? [] : (await api('orders', {})).orders;
+      if (generation !== seq) return;
+      // A redirect is only a prompt to recheck this account's order, never proof of payment.
+      if (checkoutReturn && !data.offline) {
+        const { cancelled, order } = checkoutReturn;
+        checkoutReturn = null;
+        const current = orders.find(o => o.id === order && o.provider === 'stripe');
+        if (cancelled) notify('已返回订单页，未支付的订单可以继续支付');
+        else if (current?.status === 'paid') notify('支付成功，日历已解锁');
+        else if (current?.status === 'pending' && data.channels.includes('stripe')) {
+          root.textContent = '正在向 Stripe 核对支付结果…';
+          try {
+            await api('refresh', { id: current.id });
+            if (generation === seq) return render();
+            return;
+          } catch {
+            if (generation !== seq) return;
+            notify('支付结果暂未确认，请稍后点击「核对交易」');
+          }
+        }
+      }
       const drafts = localOrders().filter((o) => !data.rights.includes(o.product) &&
         !orders.some((row) => row.product === o.product && row.status === 'pending'));
       if (generation !== seq) return;
       root.innerHTML =
         '<div class="row"><h1>我的订单</h1><a href="#mine">我的日历 →</a></div>' + orderRows([...orders, ...drafts]);
-      if (orders.some((o) => o.status === 'pending' && !['local','deferred'].includes(o.provider))) {
+      if (orders.some((o) => o.status === 'pending' && data.channels.includes(o.provider))) {
         // A hosted checkout can redirect before the signed notification arrives.
         // Observe our own order state only, without polling any payment gateway.
         let attempts = 0;
@@ -737,11 +737,13 @@ document.addEventListener('click', async (ev) => {
       notify('交易状态已核对');
     }
     if (x.resume) {
-      const o = (await api('orders', {})).orders.find((o) => o.id === x.resume);
-      proceed(
-        o.provider,
-        await api('checkout', { order: o.id, mobile: matchMedia('(max-width:720px)').matches }),
-      );
+      b.disabled = true;
+      try {
+        const result = await api('checkout', { order: x.resume });
+        if (b.isConnected) goToStripe(result);
+      } finally {
+        b.disabled = false;
+      }
     }
   } catch (error) {
     notify(error.message);
@@ -754,6 +756,10 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('pageshow', (ev) => {
   if (ev.persisted) render();
 });
-if (new URLSearchParams(location.search).get('return') === 'alipay')
+let checkoutReturn;
+const returnParams = new URLSearchParams(location.search);
+if (['stripe', 'cancel'].includes(returnParams.get('return'))) {
+  checkoutReturn = { cancelled: returnParams.get('return') === 'cancel', order: returnParams.get('order') };
   history.replaceState(null, '', './#orders');
+}
 render();

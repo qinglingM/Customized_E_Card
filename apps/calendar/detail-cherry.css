@@ -1,4 +1,4 @@
-/* Series preview. Decorations belong to the display mat, never the artwork. */
+/* Let each template set the height of its own preview. */
 main[data-page='detail'] > .back {
   margin: 0 0 clamp(16px, 2vw, 30px);
   color: var(--soft);
@@ -11,48 +11,21 @@ main[data-page='detail'] > .back:hover { color: var(--accent); }
   gap: clamp(24px, 5vw, 78px);
 }
 .detail .mat.large {
-  container-type: size;
-  height: clamp(370px, min(45vw, 100dvh - 155px), 710px);
-  border-radius: 18px;
-  background: var(--blush);
-}
-.detail .large::before,
-.detail .large::after {
-  content: '';
-  position: absolute;
-  width: 7%;
-  aspect-ratio: 1;
-  top: 8%;
-  left: 5%;
-  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M14 10Q14 23 3 24Q14 24 15 38Q15 25 26 24Q14 22 14 10ZM30 2Q30 9 24 10Q30 10 30 17Q30 10 36 10Q30 9 30 2Z' stroke='%23b62032' fill='none' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E");
-  pointer-events: none;
-}
-.detail .large::after {
-  inset: auto 5% 9% auto;
-  transform: rotate(180deg) scale(.87);
+  height: auto;
+  border-radius: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 .detail .zoom {
-  position: relative;
-  inset: auto;
+  position: static;
+  display: block;
+  width: 100%;
   padding: 0;
-  z-index: 1;
 }
 .detail .zoom svg {
-  width: min(82cqw, calc(87cqh * var(--calendar-ratio)));
+  width: 100%;
   height: auto;
-  box-shadow: 0 7px 17px #391c2a1c, 0 2px 5px #391c2a0b;
-}
-.detail .zoom::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(-7deg);
-  width: clamp(54px, 19cqw, 108px);
-  aspect-ratio: 3.5;
-  background: #acce91c9;
-  clip-path: var(--tape-edge);
-  pointer-events: none;
+  max-height: none;
+  box-shadow: none;
 }
 
 .detail > div:last-child { container-type: inline-size; }
@@ -187,6 +160,5 @@ main[data-page='detail'] > .back:hover { color: var(--accent); }
 }
 @media (max-width: 730px) {
   .detail { grid-template-columns: minmax(0, 1fr); }
-  .detail .mat.large { height: clamp(265px, min(108vw, 54dvh), 460px); }
   .detail [data-step] { width: 34px; }
 }
